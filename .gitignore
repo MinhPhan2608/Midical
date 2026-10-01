@@ -1,2 +1,8 @@
 .env
 .venv/
+checkpoints/
+*.pt
+__pycache__/
+*.pyc
+.DS_Store
+*~
