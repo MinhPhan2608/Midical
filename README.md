@@ -22,9 +22,21 @@ Implemented a data proprocessing pipeline using MONAI, based on the heuristic pr
     **Impact:** This standardization guarantees that when an uncalibrated clinical node joins the P2P Swarm network, its MRI data distribution will mathematically align with the global model, actively preventing catastrophic forgetting and gradient explosion during Byzantine weight aggregation.
 
 * **Stage 1 Baseline Evaluation (2D U-Net):** Configured and trained a 2D U-Net (`spatial_dims=2`) for 10 epochs on the BraTS 2020 dataset using `DiceCELoss`. 
-* **Architectural Findings & Bottlenecks:** The 2D baseline achieved a Mean Dice score of ~0.16. Qualitative analysis revealed that the 2D network loses Z-axis spatial context, failing to respect the hierarchical biological constraints of the tumor (Enhancing Tumor $\subset$ Tumor Core $\subset$ Whole Tumor). The model produced severe false positives on the peripheral slices where only edema exists. This empirical evidence successfully justifies our upcoming architectural upgrade to a 3D Patch-based U-Net in Stage 2.
+* **Architectural Findings & Evaluation:** The initial 2D baseline yielded low evaluation metrics (Mean Dice ~0.16). While slice-wise training lacks Z-axis volumetric continuity, these preliminary numbers are insufficient to conclude that 2D U-Net is inherently unsuitable for the task. Further training iterations and architectural refinements are required before reaching a definitive architectural verdict.
 * **Checkpoint Saved:** `ai-module/pretrained_models/best_unet2d_30-9.pth`
 
+### 01/10/2026 - Preprocessing Pipeline Refactoring, 3D U-Net Integration & Anomaly Investigation
+* **Full-Slice Pipeline Restructuring:**
+    * Refactored the data loader pipeline: replaced random slice sampling during training and center-slice evaluation with full 155-slice depth coverage across both training and validation routines.
+    * Integrated Weights & Biases (`wandb`) into the training scripts for centralized, reproducible metric and artifact logging across training runs and notebook environments.
+    * Implemented and executed a dedicated 3D U-Net training notebook (`spatial_dims=3`) with patch-based volumetric extraction to compare spatial dynamics against the 2D baseline.
+* **Diagnostic Observations & Pipeline Discrepancy:**
+    * Across extended runs (2D U-Net over 23 epochs; 3D U-Net over 8 epochs), training loss curves exhibited severe instability, oscillating erratically at elevated values (>1.2 - 1.4) without standard convergence decay.
+    * Concurrently, validation metrics flatlined at ~0.10 Mean Dice, mirroring results across both 2D and 3D architectures.
+* **Checkpoint Saved:** `ai-module/pretrained_models/best-unet3d_1-10.pth`(No changes in the 2du-net best weight)
+* **Wandb visualization**: 
+![2du-net-1/10](logs_and_benchmark/2du-net_1_10.png)
+![3du-net-1/10](logs_and_benchmark/3du-net_1_10.png)
 ---
 
 ## 3. Preprocessing Showcase: Raw vs. Standardized MRI
