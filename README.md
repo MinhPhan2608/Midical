@@ -25,18 +25,77 @@ Implemented a data proprocessing pipeline using MONAI, based on the heuristic pr
 * **Architectural Findings & Evaluation:** The initial 2D baseline yielded low evaluation metrics (Mean Dice ~0.16). While slice-wise training lacks Z-axis volumetric continuity, these preliminary numbers are insufficient to conclude that 2D U-Net is inherently unsuitable for the task. Further training iterations and architectural refinements are required before reaching a definitive architectural verdict.
 * **Checkpoint Saved:** `ai-module/pretrained_models/best_unet2d_30-9.pth`
 
+---
 ### 01/10/2026 - Preprocessing Pipeline Refactoring, 3D U-Net Integration & Anomaly Investigation
 * **Full-Slice Pipeline Restructuring:**
-    * Refactored the data loader pipeline: replaced random slice sampling during training and center-slice evaluation with full 155-slice depth coverage across both training and validation routines.
+    * The `1_10_2du-net` experiment moved away from slice/patch sampling and loaded complete BraTS volumes.
+    * Each training volume was loaded with `batch_size=1` and then reshaped from `[B, C, H, W, Z]` into `[B×Z, C, H, W]`, effectively exposing all ~155 axial slices of a patient to the 2D U-Net in one forward/backward pass.
+    * Validation similarly evaluated complete volumes by reconstructing the predicted slices along the Z axis.
+    * Switch to DiceLoss to check the raw segmentation ability.
     * Integrated Weights & Biases (`wandb`) into the training scripts for centralized, reproducible metric and artifact logging across training runs and notebook environments.
     * Implemented and executed a dedicated 3D U-Net training notebook (`spatial_dims=3`) with patch-based volumetric extraction to compare spatial dynamics against the 2D baseline.
 * **Diagnostic Observations & Pipeline Discrepancy:**
-    * Across extended runs (2D U-Net over 23 epochs; 3D U-Net over 8 epochs), training loss curves exhibited severe instability, oscillating erratically at elevated values (>1.2 - 1.4) without standard convergence decay.
+    * Across extended runs (2D U-Net over 23 epochs; 3D U-Net over 8 epochs), training loss curves exhibited severe instability, oscillating erratically at elevated values (>0.964–0.974) without standard convergence decay.
     * Concurrently, validation metrics flatlined at ~0.10 Mean Dice, mirroring results across both 2D and 3D architectures.
 * **Checkpoint Saved:** `ai-module/pretrained_models/best-unet3d_1-10.pth`(No changes in the 2du-net best weight)
 * **Wandb visualization**: 
 ![2du-net-1/10](logs_and_benchmark/2du-net_1_10.png)
 ![3du-net-1/10](logs_and_benchmark/3du-net_1_10.png)
+---
+
+### 02/10/2026 - Keras 2D U-Net Benchmark & Offline Caching Architecture
+* **Reference Implementation:** Adapted the 2D U-Net baseline from the open-source BraTS2021 Kaggle implementation ([2D U-Net BraTS21 by Abdullah Al Munem](https://www.kaggle.com/code/abdullahalmunem/2d-u-net-brats21/notebook)) and adapted it in `ai-module/notebooks/2_10.ipynb`.
+* **Pipeline Acceleration (Offline Slice Caching):**
+    * Identified that on-the-fly decompression and parsing of full 3D `.nii.gz` volumes via `nibabel` during each batch step starved the GPU (I/O bottleneck).
+    * Developed an offline preprocessing routine that extracts valid slices (filtering for tumor-bearing slices and non-empty brain tissue), resizes them to $128 \times 128$, and caches them directly as flat `.npy` files (`/content/processed_slices/images` and `masks`).
+    * Coupled with `mixed_float16` precision and `batch_size=64`, training throughput accelerated dramatically to **<30 minutes for 30 epochs** (~180ms/step).
+* **Loss & Label Restructuring:**
+    * Formulated custom multi-label Dice + Binary Cross-Entropy loss operating over independent sigmoid outputs: Whole Tumor (WT: labels 1+2+3), Tumor Core (TC: labels 1+3), and Enhancing Tumor (ET: label 3).
+    * Enforced clinical containment constraints post-inference: $\text{ET} \subseteq \text{TC} \subseteq \text{WT}$.
+* **Results & Metric Verification:**
+    * Loss converged smoothly from 1.10 to ~0.04.
+    * Validation Mean Dice reached **~0.79** on 2D slices and achieved **0.8427 Overall Mean Dice** (WT: 0.8963, TC: 0.8515, ET: 0.7802) when evaluated on unseen full 3D patient volumes.
+* **Benchmark Visualization (Keras 2D U-Net):**
+    ![Keras 2D U-Net Training Metrics](logs_and_benchmark/2d-net-keras-2_10.png)
+---
+
+### 04/10/2026 - Refactored MONAI Pipeline & Extended Convergence
+* **Architecture & Pipeline Overhaul (`ai-module/notebooks/4_10.ipynb`):**
+    * Migrated the MONAI pipeline to ingest pre-extracted `.npy` slices via a custom `BraTSNpyDataset`, bypassing runtime NIfTI parsing.
+    * Activated PyTorch native Automatic Mixed Precision (`torch.amp.autocast('cuda')` and `GradScaler`).
+    * Configured `UNet(spatial_dims=2, in_channels=4, out_channels=3, channels=(32, 64, 128, 256, 512))` with `DiceCELoss(to_onehot_y=False, sigmoid=True, squared_pred=True)` to properly model multi-label hierarchical targets.
+    * Configured `DiceMetric(include_background=True, reduction="mean_batch")` to track all three tumor compartments independently.
+    * Changed back from `DiceLoss` to `DiceCELoss`
+    * Applied post-processing hierarchical constraints ($\text{ET} = \text{ET} \times \text{TC}$; $\text{TC} = \text{TC} \times \text{WT}$).
+* **Training (50 Epochs):**
+    * **At epoch 14:** Best Mean Dice reached **0.74578** (WT: 0.8002, TC: 0.73359, ET: 0.70354).
+    * After 14 epochs later after epoch 14th, the mean dice score didn't get better, so I manually stopped the training process.
+* **Benchmark Visualization (Refactored MONAI 2D U-Net):**
+    ![Refactored MONAI 2D U-Net Training Curves](logs_and_benchmark/2du-net_4_10.png)
+* **Checkpoint Saved:** `ai-module/pretrained_models/best_monai_2dunet.pth`
+
+**Compare the pipeline from `1_10_2du-net` and `4_10`**
+
+The two experiments use the same general 2D U-Net family, but they are **not controlled copies of the same experiment**. Several training variables changed simultaneously.
+
+| Factor | `1_10_2du-net` | `4_10` |
+|---|---|---|
+| Data representation | Full 3D NIfTI volumes | Offline cached 2D `.npy` slices |
+| Slice selection | All volume slices | Tumor slices + subsampled brain slices |
+| Effective batching | `batch_size=1` patient volume | `batch_size=64` slices |
+| U-Net channels | 16-32-64-128-256 | 32-64-128-256-512 |
+| Normalization | MONAI percentile scaling + nonzero channel-wise normalization | Manual equivalent percentile/nonzero normalization |
+| Loss | `DiceLoss` | `DiceCELoss` |
+| Learning rate | `1e-4` | `3e-4` |
+| Batch normalization | Not explicitly configured | `norm="batch"` |
+| Dropout | Not configured | `dropout=0.3` |
+| Precision | Standard FP32 training | AMP/FP16 |
+| Validation | Full-volume reconstruction | Slice-level validation |
+| Patient split | Patient-level split | Corrected patient-level split |
+| Recorded Mean Dice | ~0.09–0.11 in `1_10` output | Best recorded ~0.7458 |
+
+In `1_10`, the model receives a highly imbalanced collection of axial slices and updates once per patient volume, while using a smaller network and Dice-only loss. The later cached-slice pipeline produces much denser positive supervision and more diverse slice-level updates, while also using a larger U-Net and DiceCE objective.
+
 ---
 
 ## 3. Preprocessing Showcase: Raw vs. Standardized MRI
