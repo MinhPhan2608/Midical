@@ -97,6 +97,43 @@ The two experiments use the same general 2D U-Net family, but they are **not con
 In `1_10`, the model receives a highly imbalanced collection of axial slices and updates once per patient volume, while using a smaller network and Dice-only loss. The later cached-slice pipeline produces much denser positive supervision and more diverse slice-level updates, while also using a larger U-Net and DiceCE objective.
 
 ---
+### 05/10/2026 - V1: Higher-Resolution Input & Tumor-Aware Sampling
+* Increased cached slice resolution from **128×128 → 192×192** for all four MRI modalities and masks.
+* Added `WeightedRandomSampler`: tumor slices weight **3.0**, non-tumor slices **1.0**, reducing background-slice imbalance.
+* Kept the 4-channel MRI / 3-channel WT-TC-ET target representation and hierarchical post-processing.
+* Reduced U-Net capacity from `32-64-128-256-512` to `16-32-64-128-256`; retained batch norm, dropout `0.3`, and 2 residual units.
+* Added `ReduceLROnPlateau` on validation Mean Dice (`factor=0.5`, `patience=3`, `min_lr=1e-6`).
+* Added early stopping with patience **12** and minimum Mean Dice improvement of `1e-3`.
+* Training: Adam, LR `3e-4`, batch size `64`, AMP/FP16, maximum **50 epochs**.
+* Validation used fixed threshold `0.5` with `TC = TC × WT` and `ET = ET × TC`.
+* **Best Mean Dice: ~0.7492**, stopping at epoch **32**; improvement over 04/10 was limited.
+
+### 05/10/2026 - V2: Loss Rebalancing & More Conservative Validation
+* Kept V1's **192×192** preprocessing and compact U-Net architecture.
+* Reduced tumor-slice sampling from **3.0 → 2.0** while retaining `WeightedRandomSampler`.
+* Explicitly changed the loss to `DiceCELoss(..., lambda_dice=1.0, lambda_ce=0.5)` to emphasize Dice over CE.
+* Kept foreground normalization, 0.5–99.5 percentile clipping, four modalities, and WT/TC/ET multi-label masks.
+* Validation frequency changed from every epoch to **every 2 epochs**.
+* Early-stopping patience reduced from **12 → 8**; `ReduceLROnPlateau` remained unchanged.
+* Training: Adam, LR `3e-4`, batch size `64`, AMP/FP16, maximum **50 epochs**.
+* **Best Mean Dice: ~0.7555** (WT ~0.802, TC ~0.735, ET ~0.719), stopping at epoch **32**.
+* Result suggested moderate tumor oversampling and explicit Dice/CE weighting were more effective than V1's stronger sampling.
+
+### 05/10/2026 - V3: Augmentation, Region-Aware Sampling & Adaptive Thresholds
+* Increased brain-slice density from `brain_slices[::4]` to `brain_slices[::2]`; retained tumor slices and recorded `has_tumor`, `has_tc`, and `has_et`.
+* Introduced region-aware sampling: **ET 3.0, TC 3.0, WT-only 2.0, background 1.0**.
+* Added training-only augmentation: two axis flips (`p=0.5` each), random 90° rotations (`p=0.30`), channel scaling `[0.90,1.10]` (`p=0.30`), and foreground shift `[-0.10,0.10]` (`p=0.20`).
+* Retained the compact `16-32-64-128-256` U-Net (**1,628,798 parameters**) with Adam, LR `3e-4`, batch size `64`, AMP/FP16.
+* Replaced `DiceCELoss` with custom `WeightedDiceLoss`: WT/TC/ET weights **2/3/3**, giving harder TC/ET regions greater influence.
+* Kept `ReduceLROnPlateau` and early stopping patience **8**; validation ran every **2 epochs**.
+* Added per-class threshold search over **0.20–0.70** instead of using a universal `0.5` threshold.
+* Best checkpoint stored `model_state_dict`, `best_metric`, and `best_thresholds`; optimal thresholds were **WT 0.20 / TC 0.45 / ET 0.55**.
+* **Best Mean Dice: 0.7684** at epoch **28** (WT 0.8024, TC 0.7786, ET 0.7243); training stopped at epoch **44** after degradation.
+* Overall improvement from 05/10 baseline (~0.7458) to V3 was **~0.0226 Mean Dice (~3.0%)**; checkpoint `best_monai_2dunet_v4.pth`.
+* **Benchmark Visualization (Enhanced MONAI 2D U-Net):**
+    ![Enhanced 2D U-Net Training Curves](logs_and_benchmark/2du-net_5_10.png)
+
+---
 
 ## 3. Preprocessing Showcase: Raw vs. Standardized MRI
 
