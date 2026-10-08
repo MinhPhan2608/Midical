@@ -134,6 +134,139 @@ In `1_10`, the model receives a highly imbalanced collection of axial slices and
     ![Enhanced 2D U-Net Training Curves](logs_and_benchmark/2du-net_5_10.png)
 
 ---
+### 06/10/2026 : Paper-Inspired 2D Dense-UNet & Training Pipeline Update
+
+The segmentation pipeline was reworked following the methodology described in [McHugh et al., *2D Dense-UNet: A Clinically Valid Approach to Automated Glioma Segmentation*](https://www.researchgate.net/profile/Hugh-Mchugh/publication/345224386_2D_Dense-UNet_A_Clinically_Valid_Approach_to_Automated_Glioma_Segmentation/links/5fa0f93292851c14bcff4cab/2D-Dense-UNet-A-Clinically-Valid-Approach-to-Automated-Glioma-Segmentation.pdf). The implementation is **paper-inspired rather than an exact reproduction**, with a smaller architecture and several project-specific adaptations.
+
+#### **Dataset**
+
+* Continued using **BraTS 2020**, with **368 valid cases** after excluding the incomplete case.
+* Patient-level split remains **294 training / 74 validation patients (80/20)** with `random_state=42`.
+* All **155 axial slices per patient** are retained instead of filtering to tumor/brain-containing slices.
+* Total samples:
+
+  * **45,570 training slices**
+  * **11,470 validation slices**
+
+#### **Data Representation & Preprocessing**
+
+* Input resolution increased from **192×192 to 240×240**.
+* Four MRI modalities are used: **FLAIR, T1, T1ce, T2**.
+* Each slice is represented as **240×240×4**.
+* Intensity preprocessing follows the paper:
+
+  * collect non-zero voxels for each modality;
+  * calculate the **95th percentile**;
+  * divide non-zero intensities by the P95 value;
+  * keep background voxels at zero.
+* No additional Z-score normalization is applied.
+* Labels are converted to four classes:
+
+  * `0 = BG`
+  * `1 = ET`
+  * `2 = NC`
+  * `3 = OE`
+* Cached images use `float16` and are converted to `float32` during training.
+
+#### **DataLoader**
+
+* `batch_size=16`
+* `shuffle=True`
+* `drop_last=True`
+* No `WeightedRandomSampler`; the complete axial-slice dataset is shuffled normally.
+* Training: **2,848 batches/epoch**
+* Validation is performed by reconstructing the complete patient volume rather than averaging individual slice metrics.
+* DataLoader uses multiple workers, pinned memory, persistent workers and prefetching.
+
+#### **Augmentation**
+
+Online augmentation was simplified to follow the paper's approach:
+
+* Random non-zero intensity shift with probability `0.75`, range `[-0.08, 0.08]`.
+* Random in-plane affine transformation with probability `0.75`.
+* Rotation: `[-12°, +12°]`.
+* Translation: up to `6%` of image dimensions.
+* Bilinear interpolation for MRI images.
+* Nearest-neighbor interpolation for segmentation labels.
+
+#### **Model Architecture**
+
+The previous MONAI U-Net was replaced with a custom **2D Dense-UNet-inspired architecture**:
+
+```text
+Input:       4 channels
+Encoder:     16 → 32 → 64 → 128
+Bottleneck:  256
+Decoder:     Symmetric 2D encoder-decoder
+DenseUnit:   BN → Conv → Dropout → BN → Conv + dense concatenation
+Dropout:     0.20
+Output:      4 classes (BG / ET / NC / OE)
+```
+
+* Dense connections concatenate input and newly generated feature maps.
+* Downsampling uses `1×1 Conv + 2×2 MaxPool`.
+* Upsampling uses `2×2 ConvTranspose` followed by encoder skip connections.
+* Total parameters: **4,911,316**.
+* FP32 model parameters: approximately **18.74 MiB**.
+* FP16 exported checkpoint: approximately **9.43 MiB**.
+* The implementation is smaller than the architecture described in the paper and should therefore be considered a **compact adaptation**.
+
+#### **Loss & Training**
+
+* Changed from multi-label Weighted Dice Loss to **Weighted Cross-Entropy (WCE)**.
+* Four-class pixel-frequency-based weights are used.
+* Stage 2 increases the background weight by `1.25×` followed by normalization.
+* Optimizer: **Adam**
+* Learning rate: **1e-4**
+* Mixed precision: CUDA AMP with `GradScaler`.
+* Two-stage training:
+
+  * **Stage 1: 140 epochs**
+  * **Stage 2: 80 epochs**
+  * **220 epochs maximum**
+* Stage 2 starts from the best Stage-1 checkpoint.
+* Validation is performed every **5 epochs**.
+* **NOTE**: Due to hardware limitation, I manually stopped at *epoch 20th* since the execution time exceeded the colab free tier usage, but the mean dice score achieved at that epoch also higher than the score in the paper, so I think it's reasonable to use this as a baseline.
+
+#### **Validation & Post-processing**
+
+* Predictions use **4-class softmax + argmax**.
+* WT, TC and ET are reconstructed from the multiclass segmentation.
+* Metrics are calculated at the **patient/3D-volume level**.
+* Connected-component post-processing is applied:
+
+  * retain the largest connected component;
+  * optionally retain the second-largest component above a volume threshold;
+  * remove very small ET predictions by relabeling them as NC.
+* Validation search identified:
+
+  * second LCC ≥ **100 voxels**
+  * minimum ET ≥ **100 voxels**
+* Best post-processed result:
+
+  * **WT: 0.8765**
+  * **TC: 0.8307**
+  * **ET: 0.7778**
+  * **Mean Dice: 0.8283**
+* Raw validation Mean Dice before post-processing: **0.8166**.
+
+#### **Summary**
+
+The main improvement is a **methodological shift toward the paper's 2D Dense-UNet pipeline**, combining:
+
+* full axial-slice coverage;
+* 240×240×4 input;
+* P95 non-zero intensity normalization;
+* multiclass BG/ET/NC/OE segmentation;
+* Weighted Cross-Entropy;
+* two-stage training;
+* patient-level 3D validation;
+* connected-component post-processing.
+
+* **Benchmark Visualization (2D Dense-net):**
+    ![2D Dense-net Training Curves](logs_and_benchmark/2d-densenet-6_10.png)
+---
+
 
 ## 3. Preprocessing Showcase: Raw vs. Standardized MRI
 
