@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """
-Orthogonal Projection Calibration Merging (OPCM) for Federated Continual Learning.
-Based on BrainSegFounder SwinUNETR Federated-OPCM formulation.
+Orthogonal Projection Calibration Merging (OPCM) & Weighted FedAvg Aggregators
+for Decentralized Hospital Swarm Learning.
 """
+
+from __future__ import annotations
 
 import copy
 import logging
 import math
-from typing import Sequence
+from typing import Any, Sequence
 
 import torch
+
+from dl_core.denseunet_foundation import apply_trainable_delta, is_trainable_param_key
 
 logger = logging.getLogger("dl_core.opcm")
 
@@ -21,15 +25,7 @@ def opcm_project_matrix(
 ) -> torch.Tensor:
     """
     Projects delta_W_new onto the orthogonal subspace of delta_W_merged_prev using Truncated SVD.
-    Removes directional interference that causes catastrophic forgetting.
-
-    Args:
-        delta_W_new: Update tensor of the incoming client (can be 2D, 3D, or 4D).
-        delta_W_merged_prev: Accumulated update tensor from prior clients in current round.
-        alpha: Energy threshold ratio for principal components (default 0.5).
-
-    Returns:
-        Projected delta_W_new tensor with identical shape and dtype.
+    Removes directional interference that causes catastrophic forgetting across hospital domains.
     """
     orig_shape = delta_W_new.shape
     if delta_W_new.dim() < 2:
@@ -47,7 +43,6 @@ def opcm_project_matrix(
         return delta_W_new
 
     try:
-        # Full matrices=False computes economic SVD
         U, S, Vh = torch.linalg.svd(W_prev_2d.float(), full_matrices=False)
         energy = torch.cumsum(S, dim=0) / (torch.sum(S) + 1e-8)
         mask_r = energy < alpha
@@ -75,16 +70,8 @@ def federated_opcm_aggregate(
     alpha: float = 0.5,
 ) -> tuple[dict[str, torch.Tensor], float, float]:
     """
-    Performs Federated-OPCM aggregation over a collection of client updates.
-
-    Args:
-        global_theta: Current global model parameters (anchor for round r).
-        client_models_dict: Mapping of client identifier to local client state dict.
-        client_order: Deterministic order of client aggregation. If None, sorted lexicographically.
-        alpha: OPCM SVD energy threshold (default 0.5).
-
-    Returns:
-        (new_global_theta, accum_norm, lambda_T)
+    Performs Federated-OPCM aggregation over full client state dicts.
+    Preserved for backward compatibility with existing unit tests.
     """
     if not client_models_dict:
         raise ValueError("Cannot perform OPCM aggregation on empty client_models_dict.")
@@ -92,9 +79,7 @@ def federated_opcm_aggregate(
     if client_order is None:
         client_order = sorted(client_models_dict.keys())
     else:
-        # Filter client_order to only include clients that actually submitted
         client_order = [c for c in client_order if c in client_models_dict]
-
     if not client_order:
         client_order = sorted(client_models_dict.keys())
 
@@ -123,15 +108,10 @@ def federated_opcm_aggregate(
                     delta_k[key] = diff
                     current_norm_sq += torch.sum(diff ** 2).item()
                 elif key in global_theta_cpu:
-                    # Non-floating point buffers (e.g. integer batch counters)
                     delta_k[key] = param
 
             task_norm = math.sqrt(current_norm_sq)
             avg_task_norm = ((t_idx - 1) * avg_task_norm + task_norm) / t_idx
-            logger.info(
-                f"[OPCM Aggregator] Client {t_idx}/{len(client_order)} ('{client_name}') "
-                f"norm ||Delta_k|| = {task_norm:.4f} | Running target avg_norm = {avg_task_norm:.4f}"
-            )
 
             if t_idx == 1:
                 U_accum = delta_k
@@ -141,7 +121,6 @@ def federated_opcm_aggregate(
                     prev_accum = U_accum[key]
 
                     if not diff.dtype.is_floating_point:
-                        # For non-floating point buffers, keep max or latest
                         U_accum[key] = torch.maximum(prev_accum, diff) if prev_accum.shape == diff.shape else diff
                         continue
 
@@ -163,12 +142,7 @@ def federated_opcm_aggregate(
             if v.dtype.is_floating_point
         )
         accum_norm = math.sqrt(accum_norm_sq)
-        lambda_T = accum_norm / (avg_task_norm + 1e-8)
-
-        logger.info(
-            f"[OPCM Aggregator] Merged {len(client_order)} clients -> "
-            f"||U_accum|| = {accum_norm:.4f} | avg_norm = {avg_task_norm:.4f} | lambda_T = {lambda_T:.4f}"
-        )
+        lambda_T = accum_norm / (avg_task_norm + 1e-8) if accum_norm > 1e-12 else 1.0
 
         new_global_theta: dict[str, torch.Tensor] = {}
         for key, p_base in global_theta.items():
@@ -183,3 +157,190 @@ def federated_opcm_aggregate(
                 new_global_theta[key] = copy.deepcopy(p_base).cpu()
 
         return new_global_theta, accum_norm, lambda_T
+
+
+def _compute_credit_weights(order: Sequence[str], credit_scores: dict[str, float] | None) -> list[float]:
+    """Computes strictly positive normalized client weights based on reputation credit scores."""
+    if credit_scores:
+        raw_w = [max(1.0, float(credit_scores.get(cid, 100.0))) for cid in order]
+    else:
+        raw_w = [1.0 for _ in order]
+    total_w = sum(raw_w)
+    return [w / total_w for w in raw_w]
+
+
+def aggregate_trainable_deltas(
+    global_theta: dict[str, torch.Tensor],
+    client_deltas: dict[str, dict[str, torch.Tensor]],
+    method: str = "opcm",
+    client_order: Sequence[str] | None = None,
+    credit_scores: dict[str, float] | None = None,
+    alpha: float = 0.5,
+    top_k: float = 0.25,
+) -> tuple[dict[str, torch.Tensor], dict[str, dict[str, torch.Tensor]], list[float], dict[str, Any]]:
+    """
+    Aggregates client trainable delta dictionaries (`delta_w_i`) onto `global_theta`.
+
+    Supports:
+      - `method="opcm"`: Orthogonal SVD projection (`effective_deltas[i] = Proj(delta_i)`)
+        with norm-preserving calibration weight `agg_weights[i] = 1 / lambda_T`.
+      - `method="fedavg"` / `"fedprox"`: Credit-weighted (or uniform) Federated Averaging where
+        `effective_deltas[i] = delta_i` and `sum(agg_weights) == 1.0`.
+      - `method="fed_ties"` (`"fed-ties"`, `"ties"`): TIES Merging (Trim top-k% magnitude ->
+        weighted sign election -> disjoint sign-consensus renormalization), returning intermediate
+        TIES proof tensors in `stats`.
+
+    Returns:
+        `(new_global_theta, effective_deltas_by_client, agg_weights_ordered, stats)`
+    """
+    if not client_deltas:
+        raise ValueError("client_deltas cannot be empty for aggregation.")
+
+    order = [c for c in (client_order or sorted(client_deltas.keys())) if c in client_deltas]
+    if not order:
+        order = sorted(client_deltas.keys())
+
+    method = method.lower().strip()
+    if method in ("fed-ties", "ties", "fedties"):
+        method = "fed_ties"
+    trainable_keys = [
+        k for k in sorted(global_theta.keys())
+        if is_trainable_param_key(k, global_theta[k]) and k in client_deltas[order[0]]
+    ]
+
+    effective_deltas: dict[str, dict[str, torch.Tensor]] = {cid: {} for cid in order}
+
+    with torch.no_grad():
+        if method in ("fedavg", "fedprox"):
+            agg_weights = _compute_credit_weights(order, credit_scores)
+
+            merged_delta: dict[str, torch.Tensor] = {}
+            for k in trainable_keys:
+                acc = torch.zeros_like(global_theta[k].detach().cpu().float())
+                for w_i, cid in zip(agg_weights, order):
+                    d_i = client_deltas[cid][k].detach().cpu().float()
+                    effective_deltas[cid][k] = d_i
+                    acc = acc + (w_i * d_i)
+                merged_delta[k] = acc
+
+            new_global = apply_trainable_delta(global_theta, merged_delta)
+            return new_global, effective_deltas, agg_weights, {
+                "method": method,
+                "client_order": order,
+                "lambda_T": 1.0,
+            }
+
+        if method == "fed_ties":
+            agg_weights = _compute_credit_weights(order, credit_scores)
+            clipped_top_k = min(1.0, max(1e-6, float(top_k)))
+
+            trimmed_deltas: dict[str, dict[str, torch.Tensor]] = {cid: {} for cid in order}
+            agree_masks: dict[str, dict[str, torch.Tensor]] = {cid: {} for cid in order}
+            elected_signs: dict[str, torch.Tensor] = {}
+            merged_delta_ties: dict[str, torch.Tensor] = {}
+
+            for k in trainable_keys:
+                per_client_trimmed: list[torch.Tensor] = []
+                for cid in order:
+                    d_i = client_deltas[cid][k].detach().cpu().float()
+                    flat = d_i.abs().reshape(-1)
+                    k_keep = max(1, int(flat.numel() * clipped_top_k))
+                    if k_keep < flat.numel():
+                        threshold = torch.topk(flat, k_keep, largest=True).values.min()
+                        t_i = torch.where(d_i.abs() >= threshold, d_i, torch.zeros_like(d_i))
+                    else:
+                        t_i = d_i
+                    trimmed_deltas[cid][k] = t_i
+                    effective_deltas[cid][k] = t_i
+                    per_client_trimmed.append(t_i)
+
+                stacked = torch.stack(per_client_trimmed, dim=0)  # [N, *shape]
+                w_tensor = torch.tensor(agg_weights, dtype=torch.float32).view(
+                    -1, *([1] * per_client_trimmed[0].dim())
+                )
+                elected_sign = torch.sign((stacked * w_tensor).sum(dim=0)).to(torch.float32)
+                agree_mask = ((torch.sign(stacked) == elected_sign.unsqueeze(0)) & (stacked != 0)).to(
+                    torch.float32
+                )
+                valid_w = w_tensor * agree_mask
+                denom = valid_w.sum(dim=0).clamp(min=1e-8)
+                merged_k = torch.where(
+                    elected_sign != 0,
+                    (stacked * valid_w).sum(dim=0) / denom,
+                    torch.zeros_like(elected_sign),
+                )
+
+                elected_signs[k] = elected_sign
+                merged_delta_ties[k] = merged_k
+                for idx, cid in enumerate(order):
+                    agree_masks[cid][k] = agree_mask[idx]
+
+            new_global = apply_trainable_delta(global_theta, merged_delta_ties)
+            logger.info(
+                f"[Fed-TIES Aggregator] Merged {len(order)} hospitals with top_k={clipped_top_k:.2f}"
+            )
+            return new_global, effective_deltas, agg_weights, {
+                "method": "fed_ties",
+                "client_order": order,
+                "top_k": clipped_top_k,
+                "lambda_T": 1.0,
+                "trimmed_deltas": trimmed_deltas,
+                "agree_masks": agree_masks,
+                "elected_signs": elected_signs,
+                "merged_delta": merged_delta_ties,
+            }
+
+        # Default: OPCM orthogonal subspace merging
+        U_accum: dict[str, torch.Tensor] = {}
+        task_norms: list[float] = []
+
+        for idx, cid in enumerate(order):
+            d_dict = client_deltas[cid]
+            norm_sq = sum(float(torch.sum(d_dict[k].detach().cpu().float() ** 2).item()) for k in trainable_keys)
+            task_norms.append(math.sqrt(norm_sq))
+
+            if idx == 0:
+                for k in trainable_keys:
+                    d0 = d_dict[k].detach().cpu().float()
+                    effective_deltas[cid][k] = d0
+                    U_accum[k] = d0.clone()
+            else:
+                for k in trainable_keys:
+                    diff = d_dict[k].detach().cpu().float()
+                    prev = U_accum[k]
+                    is_head = ("seg_head" in k) or ("head" in k) or ("out.conv" in k)
+                    if (
+                        not is_head
+                        and diff.dim() >= 2
+                        and min(diff.shape[0], diff.numel() // diff.shape[0]) >= 4
+                    ):
+                        proj = opcm_project_matrix(diff, prev, alpha=alpha)
+                    else:
+                        proj = diff
+                    effective_deltas[cid][k] = proj
+                    U_accum[k] = prev + proj
+
+        avg_norm = float(sum(task_norms) / len(task_norms)) if task_norms else 0.0
+        accum_norm = math.sqrt(sum(float(torch.sum(v ** 2).item()) for v in U_accum.values()))
+        if accum_norm > 1e-12 and avg_norm > 1e-12:
+            lambda_T = accum_norm / avg_norm
+            scale = 1.0 / lambda_T
+        else:
+            lambda_T = 1.0
+            scale = 1.0 / len(order)
+
+        agg_weights = [float(scale) for _ in order]
+        merged_delta = {k: U_accum[k] * float(scale) for k in trainable_keys}
+        new_global = apply_trainable_delta(global_theta, merged_delta)
+
+        logger.info(
+            f"[OPCM Delta Aggregator] Merged {len(order)} hospitals -> "
+            f"||U_accum||={accum_norm:.4f}, avg_norm={avg_norm:.4f}, lambda_T={lambda_T:.4f}"
+        )
+        return new_global, effective_deltas, agg_weights, {
+            "method": "opcm",
+            "client_order": order,
+            "accum_norm": accum_norm,
+            "avg_norm": avg_norm,
+            "lambda_T": lambda_T,
+        }
