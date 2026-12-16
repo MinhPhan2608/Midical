@@ -59,6 +59,7 @@ def initialize_swarm_genesis(
     leader_window_size: int = 2,
     tau_sq: float = 25.0,
     proj_dim: int = 64,
+    max_clients: int = 0,
     force: bool = False,
     precomputed_weight_hash: str | None = None,
 ) -> tuple[GenesisConfig, dict[str, str]]:
@@ -113,6 +114,7 @@ def initialize_swarm_genesis(
         leader_window_size=leader_window_size,
         tau_sq=tau_sq,
         proj_dim=proj_dim,
+        max_clients=max_clients,
     )
     genesis_path.write_text(json.dumps(genesis.to_dict(), indent=2, sort_keys=True), encoding="utf-8")
     logger.info(
@@ -130,6 +132,7 @@ def main() -> None:
     parser.add_argument("--host-mode", choices=["local", "docker"], default="local")
     parser.add_argument("--proj-dim", type=int, default=64)
     parser.add_argument("--tau-sq", type=float, default=25.0)
+    parser.add_argument("--max-clients", type=int, default=12)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
 
@@ -147,6 +150,7 @@ def main() -> None:
         hospitals=hospitals,
         proj_dim=args.proj_dim,
         tau_sq=args.tau_sq,
+        max_clients=args.max_clients,
         force=args.force,
     )
 

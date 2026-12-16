@@ -45,11 +45,8 @@ class BasicHotStuffStateMachine:
         self.node_id = node_id
         self.privkey_hex = privkey_hex
         self.genesis = genesis
-        self.pubkeys_map = genesis.pubkeys_map
-
-        self.n = len(self.pubkeys_map)
-        self.f = (self.n - 1) // 3
-        self.quorum = 2 * self.f + 1 if self.f > 0 else max(1, (self.n * 2 + 2) // 3)
+        self.pubkeys_map = dict(genesis.pubkeys_map)
+        self._recompute_quorum()
 
         self._lock = threading.RLock()
 
@@ -81,6 +78,21 @@ class BasicHotStuffStateMachine:
         # Pacemaker NEW_VIEW pool: {(round_id, target_view): {sender_id: payload_dict}}
         self.new_view_pool: dict[tuple[int, int], dict[str, dict[str, Any]]] = {}
         self.failed_leaders_by_round: dict[int, set[str]] = {}
+
+    def _recompute_quorum(self) -> None:
+        self.n = len(self.pubkeys_map)
+        self.f = (self.n - 1) // 3
+        self.quorum = 2 * self.f + 1 if self.f > 0 else max(1, (self.n * 2 + 2) // 3)
+
+    def add_peer(self, hospital_id: str, pubkey_hex: str) -> None:
+        """Dynamically admits a newly approved hospital peer and recalculates BFT quorum."""
+        with self._lock:
+            self.pubkeys_map[str(hospital_id)] = str(pubkey_hex)
+            self._recompute_quorum()
+            logger.info(
+                f"[{self.node_id}] Membership updated: admitted '{hospital_id}' -> "
+                f"n={self.n}, f={self.f}, quorum={self.quorum}"
+            )
 
     def reset_for_round(self, round_id: int) -> None:
         with self._lock:
@@ -298,6 +310,7 @@ class BasicHotStuffStateMachine:
             included_commitments=block.included_commitments,
             slash_records=block.slash_records,
             window_size=self.genesis.leader_window_size,
+            new_peers=block.new_peers,
         )
         for nid, sc in exp_credits.items():
             if abs(float(block.credit_scores.get(nid, -999.0)) - sc) > 1e-2:

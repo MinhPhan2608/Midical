@@ -46,6 +46,16 @@ def derive_ed25519_keypair_from_seed(seed_label: str) -> tuple[str, str]:
     return seed32.hex(), pub_bytes.hex()
 
 
+def ed25519_public_key_hex_from_private(privkey_hex: str) -> str:
+    """Derives the raw 32-byte Ed25519 public key hex from a private key hex string."""
+    priv = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(privkey_hex))
+    pub_bytes = priv.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    return pub_bytes.hex()
+
+
 def sign_bytes(privkey_hex: str, message: bytes) -> bytes:
     priv = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(privkey_hex))
     return priv.sign(message)

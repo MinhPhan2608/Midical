@@ -78,10 +78,27 @@ class Block:
     high_qc: dict[str, Any] | None = None
     timestamp: float = field(default_factory=time.time)
     proposer_sig_hex: str = ""
+    new_peers: list[dict[str, Any]] = field(default_factory=list)
 
     def header_dict_unsigned(self) -> dict[str, Any]:
         d = asdict(self)
         d.pop("proposer_sig_hex", None)
+        if not self.new_peers:
+            d.pop("new_peers", None)
+        else:
+            d["new_peers"] = sorted(
+                [
+                    {
+                        "hospital_id": str(p["hospital_id"]),
+                        "endpoint": str(p["endpoint"]),
+                        "pubkey_hex": str(p["pubkey_hex"]),
+                        "modality_mask": [round(float(x), 4) for x in p.get("modality_mask", [1.0, 1.0, 1.0, 1.0])],
+                        "initial_credit": round(float(p.get("initial_credit", 100.0)), 4),
+                    }
+                    for p in self.new_peers
+                ],
+                key=lambda item: item["hospital_id"],
+            )
         # Round floats deterministically for canonical hashing
         d["credit_scores"] = {k: round(float(v), 4) for k, v in sorted(self.credit_scores.items())}
         d["w_prev_proj"] = [round(float(x), 6) for x in self.w_prev_proj]
@@ -117,6 +134,7 @@ class Block:
             high_qc=data.get("high_qc"),
             timestamp=float(data.get("timestamp", 0.0)),
             proposer_sig_hex=str(data.get("proposer_sig_hex", "")),
+            new_peers=list(data.get("new_peers", [])),
         )
 
 
@@ -131,6 +149,27 @@ class GenesisConfig:
     tau_sq: float = 25.0
     proj_dim: int = 64
     timestamp: float = 1700000000.0
+    max_clients: int = 0
+
+    @property
+    def effective_max_clients(self) -> int:
+        return max(int(self.max_clients), len(self.peers))
+
+    def add_peer(
+        self,
+        hospital_id: str,
+        endpoint: str,
+        pubkey_hex: str,
+        modality_mask: list[float] | tuple[float, ...] = (1.0, 1.0, 1.0, 1.0),
+    ) -> bool:
+        hid = str(hospital_id)
+        existed = hid in self.peers
+        self.peers[hid] = {
+            "endpoint": str(endpoint),
+            "pubkey_hex": str(pubkey_hex),
+            "modality_mask": [float(x) for x in modality_mask],
+        }
+        return not existed
 
     def create_genesis_block(self) -> Block:
         return Block(
@@ -175,6 +214,7 @@ class GenesisConfig:
             tau_sq=float(data.get("tau_sq", 25.0)),
             proj_dim=int(data.get("proj_dim", 64)),
             timestamp=float(data.get("timestamp", 1700000000.0)),
+            max_clients=int(data.get("max_clients", 0)),
         )
 
 
@@ -185,12 +225,18 @@ def compute_updated_governance_state(
     included_commitments: list[dict[str, Any]],
     slash_records: list[dict[str, Any]],
     window_size: int = 2,
+    new_peers: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, float], list[str]]:
     """
     Deterministically computes next `(credit_scores, leader_window)` from round outcomes.
     Both Leader and Replicas run this exact function to enforce transparent governance.
     """
     scores = {nid: float(sc) for nid, sc in prev_credits.items()}
+    if new_peers:
+        for peer in new_peers:
+            hid = str(peer["hospital_id"])
+            if hid not in scores:
+                scores[hid] = round(float(peer.get("initial_credit", 100.0)), 4)
     included_ids = {str(c["hospital_id"]) for c in included_commitments}
     slashed_ids: set[str] = set()
 
@@ -304,9 +350,23 @@ class LedgerStorage:
                     out.append(json.dumps(rec, sort_keys=True).encode("utf-8"))
             return out
 
+    def export_ledger_view(self, from_round: int = 0) -> list[bytes]:
+        """Exports committed blocks (including Round 0 genesis when from_round == 0) for API/UI explorers."""
+        with self._lock:
+            out: list[bytes] = []
+            for blk in self._blocks:
+                if blk.round_id >= from_round:
+                    qc = self._commit_qcs.get(blk.round_id)
+                    rec = {
+                        "block_hash": blk.compute_hash(),
+                        "block": blk.to_dict(),
+                        "commit_qc": qc.to_dict() if qc else None,
+                    }
+                    out.append(json.dumps(rec, sort_keys=True).encode("utf-8"))
+            return out
+
     def import_synced_records(self, records_bytes: list[bytes], quorum_size: int) -> int:
         imported = 0
-        pubkeys = self.genesis.pubkeys_map
         with self._lock:
             for raw in records_bytes:
                 rec = json.loads(raw.decode("utf-8"))
@@ -317,9 +377,23 @@ class LedgerStorage:
                 qc = QuorumCertificate.from_dict(qc_dict)
                 if qc.phase != "COMMIT" or qc.block_hash != blk.compute_hash():
                     continue
-                if not qc.is_valid(quorum_size, pubkeys):
+                pubkeys = dict(self.genesis.pubkeys_map)
+                for p in blk.new_peers:
+                    pubkeys[str(p["hospital_id"])] = str(p["pubkey_hex"])
+                n_eff = len(pubkeys)
+                f_eff = (n_eff - 1) // 3
+                q_eff = 2 * f_eff + 1 if f_eff > 0 else max(1, (n_eff * 2 + 2) // 3)
+                req_quorum = min(quorum_size, q_eff) if blk.new_peers else q_eff
+                if not qc.is_valid(req_quorum, pubkeys):
                     continue
                 if blk.round_id == self._blocks[-1].round_id + 1 and blk.prev_block_hash == self._blocks[-1].compute_hash():
+                    for p in blk.new_peers:
+                        self.genesis.add_peer(
+                            hospital_id=str(p["hospital_id"]),
+                            endpoint=str(p["endpoint"]),
+                            pubkey_hex=str(p["pubkey_hex"]),
+                            modality_mask=p.get("modality_mask", [1.0, 1.0, 1.0, 1.0]),
+                        )
                     self._blocks.append(blk)
                     self._commit_qcs[blk.round_id] = qc
                     self._persist_record(blk, qc)
