@@ -169,6 +169,76 @@ def _compute_credit_weights(order: Sequence[str], credit_scores: dict[str, float
     return [w / total_w for w in raw_w]
 
 
+def _ties_merge_tensor_list(
+    deltas: list[torch.Tensor],
+    weights: list[float],
+    top_k: float,
+) -> tuple[torch.Tensor, list[torch.Tensor], list[torch.Tensor], torch.Tensor]:
+    """
+    Runs magnitude-trimmed sign-consensus merging on a list of same-shaped tensors.
+    Returns `(merged, trimmed_list, agree_mask_list, elected_sign)`.
+    """
+    per_client_trimmed: list[torch.Tensor] = []
+    for d_i in deltas:
+        flat = d_i.abs().reshape(-1)
+        k_keep = max(1, int(flat.numel() * top_k))
+        if top_k < 1.0 and k_keep < flat.numel():
+            threshold = torch.topk(flat, k_keep, largest=True).values.min()
+            t_i = torch.where(d_i.abs() >= threshold, d_i, torch.zeros_like(d_i))
+        else:
+            t_i = d_i
+        per_client_trimmed.append(t_i)
+
+    stacked = torch.stack(per_client_trimmed, dim=0)
+    w_tensor = torch.tensor(weights, dtype=torch.float32).view(-1, *([1] * per_client_trimmed[0].dim()))
+    elected_sign = torch.sign((stacked * w_tensor).sum(dim=0)).to(torch.float32)
+    agree_mask = ((torch.sign(stacked) == elected_sign.unsqueeze(0)) & (stacked != 0)).to(torch.float32)
+    valid_w = w_tensor * agree_mask
+    denom = valid_w.sum(dim=0).clamp(min=1e-8)
+    merged = torch.where(
+        elected_sign != 0,
+        (stacked * valid_w).sum(dim=0) / denom,
+        torch.zeros_like(elected_sign),
+    )
+    agree_list = [agree_mask[idx] for idx in range(len(deltas))]
+    return merged, per_client_trimmed, agree_list, elected_sign
+
+
+def _apply_mscr_stem_gating(
+    deltas_ordered: list[torch.Tensor],
+    weights: list[float],
+    masks_ordered: list[list[float]],
+    top_k: float = 0.25,
+) -> torch.Tensor:
+    """
+    Modality-Aware 8-Channel Stem Gating (Fed-MSCR, aligned with kaboom-ieee):
+    For `stem.weight` `[out_ch, 8, 3, 3]` and each MRI modality `m in {0, 1, 2, 3}`,
+    merges image channel `m` and paired binary availability channel `m + 4` strictly
+    across active hospitals possessing modality `m` (`mask[m] > 0.5`).
+    """
+    agg_delta = torch.zeros_like(deltas_ordered[0])
+    for m in range(4):
+        idx_m = [i for i, cm in enumerate(masks_ordered) if len(cm) > m and cm[m] > 0.5]
+        if not idx_m:
+            continue
+        w_sum = sum(weights[i] for i in idx_m)
+        if w_sum <= 0.0:
+            continue
+        norm_w_m = [weights[i] / w_sum for i in idx_m]
+        if len(idx_m) >= 2:
+            d_img = [deltas_ordered[i][:, m, :, :] for i in idx_m]
+            d_msk = [deltas_ordered[i][:, m + 4, :, :] for i in idx_m]
+            m_img, _, _, _ = _ties_merge_tensor_list(d_img, norm_w_m, top_k=top_k)
+            m_msk, _, _, _ = _ties_merge_tensor_list(d_msk, norm_w_m, top_k=top_k)
+            agg_delta[:, m, :, :] = m_img
+            agg_delta[:, m + 4, :, :] = m_msk
+        else:
+            i0 = idx_m[0]
+            agg_delta[:, m, :, :] = deltas_ordered[i0][:, m, :, :]
+            agg_delta[:, m + 4, :, :] = deltas_ordered[i0][:, m + 4, :, :]
+    return agg_delta
+
+
 def aggregate_trainable_deltas(
     global_theta: dict[str, torch.Tensor],
     client_deltas: dict[str, dict[str, torch.Tensor]],
@@ -177,6 +247,7 @@ def aggregate_trainable_deltas(
     credit_scores: dict[str, float] | None = None,
     alpha: float = 0.5,
     top_k: float = 0.25,
+    client_masks: dict[str, Sequence[float]] | None = None,
 ) -> tuple[dict[str, torch.Tensor], dict[str, dict[str, torch.Tensor]], list[float], dict[str, Any]]:
     """
     Aggregates client trainable delta dictionaries (`delta_w_i`) onto `global_theta`.
@@ -189,6 +260,8 @@ def aggregate_trainable_deltas(
       - `method="fed_ties"` (`"fed-ties"`, `"ties"`): TIES Merging (Trim top-k% magnitude ->
         weighted sign election -> disjoint sign-consensus renormalization), returning intermediate
         TIES proof tensors in `stats`.
+      - `method="fed_mscr"` (`"fed-mscr"`, `"mscr"`): Modality-Aware Stem-Gated Sign-Consensus
+        Merging (8-channel stem gating on `stem.weight` + `Fed-TIES` on all body/decoder layers).
 
     Returns:
         `(new_global_theta, effective_deltas_by_client, agg_weights_ordered, stats)`
@@ -203,6 +276,8 @@ def aggregate_trainable_deltas(
     method = method.lower().strip()
     if method in ("fed-ties", "ties", "fedties"):
         method = "fed_ties"
+    elif method in ("fed-mscr", "mscr", "fedmscr"):
+        method = "fed_mscr"
     trainable_keys = [
         k for k in sorted(global_theta.keys())
         if is_trainable_param_key(k, global_theta[k]) and k in client_deltas[order[0]]
@@ -230,59 +305,59 @@ def aggregate_trainable_deltas(
                 "lambda_T": 1.0,
             }
 
-        if method == "fed_ties":
+        if method in ("fed_ties", "fed_mscr"):
             agg_weights = _compute_credit_weights(order, credit_scores)
             clipped_top_k = min(1.0, max(1e-6, float(top_k)))
+            masks_ordered = [
+                [float(x) for x in (client_masks.get(cid, [1.0, 1.0, 1.0, 1.0]) if client_masks else [1.0, 1.0, 1.0, 1.0])]
+                for cid in order
+            ]
 
             trimmed_deltas: dict[str, dict[str, torch.Tensor]] = {cid: {} for cid in order}
             agree_masks: dict[str, dict[str, torch.Tensor]] = {cid: {} for cid in order}
             elected_signs: dict[str, torch.Tensor] = {}
             merged_delta_ties: dict[str, torch.Tensor] = {}
+            stem_gated_applied = False
 
             for k in trainable_keys:
-                per_client_trimmed: list[torch.Tensor] = []
-                for cid in order:
-                    d_i = client_deltas[cid][k].detach().cpu().float()
-                    flat = d_i.abs().reshape(-1)
-                    k_keep = max(1, int(flat.numel() * clipped_top_k))
-                    if k_keep < flat.numel():
-                        threshold = torch.topk(flat, k_keep, largest=True).values.min()
-                        t_i = torch.where(d_i.abs() >= threshold, d_i, torch.zeros_like(d_i))
-                    else:
-                        t_i = d_i
-                    trimmed_deltas[cid][k] = t_i
-                    effective_deltas[cid][k] = t_i
-                    per_client_trimmed.append(t_i)
+                raw_list = [client_deltas[cid][k].detach().cpu().float() for cid in order]
+                if (
+                    method == "fed_mscr"
+                    and k == "stem.weight"
+                    and raw_list[0].ndim == 4
+                    and raw_list[0].shape[1] == 8
+                ):
+                    merged_k = _apply_mscr_stem_gating(raw_list, agg_weights, masks_ordered, top_k=clipped_top_k)
+                    stem_gated_applied = True
+                    elected_signs[k] = torch.sign(merged_k).to(torch.float32)
+                    merged_delta_ties[k] = merged_k
+                    for idx, cid in enumerate(order):
+                        trimmed_deltas[cid][k] = raw_list[idx]
+                        effective_deltas[cid][k] = raw_list[idx]
+                        agree_masks[cid][k] = torch.ones_like(raw_list[idx])
+                    continue
 
-                stacked = torch.stack(per_client_trimmed, dim=0)  # [N, *shape]
-                w_tensor = torch.tensor(agg_weights, dtype=torch.float32).view(
-                    -1, *([1] * per_client_trimmed[0].dim())
+                merged_k, per_client_trimmed, agree_list, elected_sign = _ties_merge_tensor_list(
+                    raw_list, agg_weights, top_k=clipped_top_k
                 )
-                elected_sign = torch.sign((stacked * w_tensor).sum(dim=0)).to(torch.float32)
-                agree_mask = ((torch.sign(stacked) == elected_sign.unsqueeze(0)) & (stacked != 0)).to(
-                    torch.float32
-                )
-                valid_w = w_tensor * agree_mask
-                denom = valid_w.sum(dim=0).clamp(min=1e-8)
-                merged_k = torch.where(
-                    elected_sign != 0,
-                    (stacked * valid_w).sum(dim=0) / denom,
-                    torch.zeros_like(elected_sign),
-                )
-
                 elected_signs[k] = elected_sign
                 merged_delta_ties[k] = merged_k
                 for idx, cid in enumerate(order):
-                    agree_masks[cid][k] = agree_mask[idx]
+                    trimmed_deltas[cid][k] = per_client_trimmed[idx]
+                    effective_deltas[cid][k] = per_client_trimmed[idx]
+                    agree_masks[cid][k] = agree_list[idx]
 
             new_global = apply_trainable_delta(global_theta, merged_delta_ties)
+            label = "Fed-MSCR" if method == "fed_mscr" else "Fed-TIES"
             logger.info(
-                f"[Fed-TIES Aggregator] Merged {len(order)} hospitals with top_k={clipped_top_k:.2f}"
+                f"[{label} Aggregator] Merged {len(order)} hospitals with top_k={clipped_top_k:.2f} "
+                f"(stem_gated={stem_gated_applied})"
             )
             return new_global, effective_deltas, agg_weights, {
-                "method": "fed_ties",
+                "method": method,
                 "client_order": order,
                 "top_k": clipped_top_k,
+                "stem_gated": stem_gated_applied,
                 "lambda_T": 1.0,
                 "trimmed_deltas": trimmed_deltas,
                 "agree_masks": agree_masks,

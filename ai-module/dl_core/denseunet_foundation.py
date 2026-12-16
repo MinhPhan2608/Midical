@@ -298,6 +298,7 @@ def extract_fiat_shamir_projection(
     tensor_dict: dict[str, torch.Tensor],
     seed_material: str,
     proj_dim: int = 256,
+    exclude_prefixes: tuple[str, ...] = (),
 ) -> torch.Tensor:
     """
     Deterministically extracts a 1D float32 projection vector of shape `[1, proj_dim]`
@@ -307,8 +308,15 @@ def extract_fiat_shamir_projection(
       proj(w_prev + sum_i alpha_i * d_i) == proj(w_prev) + sum_i alpha_i * proj(d_i),
     using a round-level public seed `(prev_block_hash, round_id)` guarantees exact
     algebraic consistency across both Client ZKP and Leader Aggregation ZKP!
+    When `exclude_prefixes` is provided (e.g. `("stem.",)` for `fed_mscr`), tensors
+    starting with any excluded prefix are skipped so uniform body-layer merging commutes
+    cleanly with the TIES ZKP circuit.
     """
-    trainable_keys = [k for k in sorted(tensor_dict.keys()) if is_trainable_param_key(k, tensor_dict[k])]
+    trainable_keys = [
+        k for k in sorted(tensor_dict.keys())
+        if is_trainable_param_key(k, tensor_dict[k])
+        and (not exclude_prefixes or not k.startswith(exclude_prefixes))
+    ]
     if not trainable_keys:
         raise ValueError("No trainable floating-point tensors found for projection.")
 
@@ -429,7 +437,8 @@ def train_hospital_local_step(
 
     real_slices: list[tuple[torch.Tensor, torch.Tensor]] = []
     if mode == "deploy" and data_dir is not None and Path(data_dir).exists():
-        for npy_p in sorted(Path(data_dir).glob("*_image.npy"))[:4]:
+        data_root = Path(data_dir)
+        for npy_p in sorted(data_root.glob("*_image.npy"))[:8]:
             arr = np.load(npy_p, mmap_mode="r")
             mid = arr.shape[0] // 2
             x4 = torch.from_numpy(np.asarray(arr[mid : mid + 2], dtype=np.float32).copy())
@@ -439,7 +448,34 @@ def train_hospital_local_step(
                 y = torch.from_numpy(np.asarray(y_arr[mid : mid + 2], dtype=np.int64).copy())
             else:
                 y = torch.zeros((x4.shape[0], x4.shape[2], x4.shape[3]), dtype=torch.long)
+            if x4.shape[-2:] != (H, W):
+                x4 = F.interpolate(x4, size=(H, W), mode="bilinear", align_corners=False)
+                y = F.interpolate(y.unsqueeze(1).float(), size=(H, W), mode="nearest").squeeze(1).long()
             real_slices.append((x4, y))
+
+        if not real_slices:
+            for npz_p in sorted(data_root.glob("*.npz"))[:8]:
+                with np.load(npz_p) as z:
+                    if "image" not in z:
+                        continue
+                    img = z["image"]  # expected [D, 4, H, W] or [4, D, H, W]
+                    if img.ndim == 4 and img.shape[0] == 4 and img.shape[1] != 4:
+                        img = np.transpose(img, (1, 0, 2, 3))
+                    seg = z["seg"] if "seg" in z else np.zeros((img.shape[0], img.shape[2], img.shape[3]), dtype=np.int64)
+                    # Prefer tumor-bearing slices if available
+                    fg_counts = (seg > 0).reshape(seg.shape[0], -1).sum(axis=1)
+                    fg_idx = np.where(fg_counts > 0)[0]
+                    if len(fg_idx) >= 2:
+                        pick = fg_idx[np.linspace(0, len(fg_idx) - 1, 2, dtype=int)]
+                    else:
+                        mid = max(0, img.shape[0] // 2 - 1)
+                        pick = np.arange(mid, min(img.shape[0], mid + 2))
+                    x4 = torch.from_numpy(np.asarray(img[pick], dtype=np.float32).copy())
+                    y = torch.from_numpy(np.asarray(seg[pick], dtype=np.int64).copy())
+                    if x4.shape[-2:] != (H, W):
+                        x4 = F.interpolate(x4, size=(H, W), mode="bilinear", align_corners=False)
+                        y = F.interpolate(y.unsqueeze(1).float(), size=(H, W), mode="nearest").squeeze(1).long()
+                    real_slices.append((x4, y))
 
     for step in range(max(1, local_steps)):
         if real_slices:
