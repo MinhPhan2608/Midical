@@ -1,0 +1,187 @@
+syntax = "proto3";
+
+package hospitalswarm;
+
+// Pure-P2P Blockchain Swarm Service (Control Plane HotStuff + Off-chain HTTP/2 Weight Streaming)
+service SwarmNodeService {
+  // 1. Client streams delta_weights chunks to Round Leader and receives non-repudiable SignedReceipt
+  rpc SubmitClientUpdate (stream ClientUpdateChunk) returns (SignedReceipt);
+
+  // 2. Replica streams committed Global Weight (round R) from Leader or any peer
+  rpc DownloadGlobalWeight (WeightDownloadRequest) returns (stream WeightChunk);
+
+  // 3. Exchange Basic 3-Phase HotStuff, Pacemaker View-Change & Anti-Censorship messages
+  rpc SendConsensusMessage (ConsensusEnvelope) returns (ConsensusAck);
+
+  // 4. Ledger catch-up for late/restarted hospital nodes
+  rpc SyncBlocks (SyncBlocksRequest) returns (SyncBlocksResponse);
+
+  // 5. P2P liveness & cold-start readiness probe (no central Tracker)
+  rpc PingPeer (PeerPing) returns (PeerPong);
+
+  // 6. Control-Plane: Live node status, phase, credits, and peer registry
+  rpc GetNodeStatus (NodeStatusRequest) returns (NodeStatusResponse);
+
+  // 7. Control-Plane: Export full committed ledger (including Genesis Round 0)
+  rpc GetLedger (SyncBlocksRequest) returns (SyncBlocksResponse);
+
+  // 8. Control-Plane / Dynamic Onboarding: Fetch full Genesis + active peers for bootstrap
+  rpc GetPeerRegistry (PeerRegistryRequest) returns (PeerRegistryResponse);
+
+  // 9. Dynamic Onboarding: Admit a newly approved hospital peer into active BFT membership
+  rpc RegisterPeer (RegisterPeerRequest) returns (RegisterPeerResponse);
+
+  // 10. Control-Plane: Trigger an on-demand training round on daemon nodes
+  rpc TriggerRound (TriggerRoundRequest) returns (TriggerRoundResponse);
+}
+
+message ClientUpdateMeta {
+  uint64 round_id = 1;
+  uint64 view_number = 2;
+  string hospital_id = 3;
+  string nonce = 4;
+  string base_weight_hash = 5;
+  string commitment_ci = 6;        // SHA256(delta_weights_bytes || nonce)
+  bytes zkp_proof_client = 7;      // Serialized ZKP bundle (Halo2 EZKL / Transcript)
+  bytes client_signature = 8;      // Ed25519 signature over canonical metadata
+  uint64 total_bytes = 9;
+  double train_seconds = 10;       // Observed local training + proving duration
+}
+
+message ClientUpdateChunk {
+  oneof payload {
+    ClientUpdateMeta meta = 1;     // Sent in chunk 0
+    bytes data_chunk = 2;          // Subsequent 1 MiB delta_weights chunks
+  }
+}
+
+message SignedReceipt {
+  bool accepted = 1;
+  string reject_reason = 2;
+  uint64 round_id = 3;
+  uint64 view_number = 4;
+  string hospital_id = 5;
+  string leader_id = 6;
+  string commitment_ci = 7;
+  int64 timestamp_ms = 8;
+  bytes leader_signature = 9;      // Ed25519 signature proving Leader received submission
+}
+
+message WeightDownloadRequest {
+  uint64 round_id = 1;
+  string requester_id = 2;
+  string expected_sha256 = 3;
+}
+
+message WeightChunk {
+  bytes data_chunk = 1;
+  string expected_sha256 = 2;
+  uint64 total_bytes = 3;
+}
+
+message ConsensusEnvelope {
+  // PREPARE, PREPARE_VOTE, PRE_COMMIT, PRE_COMMIT_VOTE,
+  // COMMIT, COMMIT_VOTE, DECIDE, NEW_VIEW, PUBLIC_COMMIT
+  string msg_type = 1;
+  uint64 round_id = 2;
+  uint64 view_number = 3;
+  string sender_id = 4;
+  bytes payload_json = 5;
+  bytes signature = 6;             // Ed25519 signature over (msg_type, round_id, view_number, sender_id, payload_json)
+}
+
+message ConsensusAck {
+  bool ok = 1;
+  string message = 2;
+}
+
+message SyncBlocksRequest {
+  uint64 from_round = 1;
+  string requester_id = 2;
+}
+
+message SyncBlocksResponse {
+  repeated bytes blocks_json = 1;
+  uint64 latest_round = 2;
+}
+
+message PeerPing {
+  string sender_id = 1;
+  uint64 current_round = 2;
+  uint64 current_view = 3;
+}
+
+message PeerPong {
+  bool ready = 1;
+  string responder_id = 2;
+  uint64 committed_round = 3;
+  string latest_block_hash = 4;
+}
+
+message NodeStatusRequest {
+  string requester_id = 1;
+}
+
+message NodeStatusResponse {
+  string hospital_id = 1;
+  bool ready = 2;
+  uint64 committed_round = 3;
+  uint64 current_round = 4;
+  uint64 current_view = 5;
+  string current_phase = 6;
+  string agg_method = 7;
+  string zkp_backend = 8;
+  string run_mode = 9;
+  double credit_score = 10;
+  repeated double modality_mask = 11;
+  string latest_block_hash = 12;
+  string latest_global_weight_hash = 13;
+  uint32 total_peers = 14;
+  uint32 quorum_size = 15;
+  uint32 local_dataset_count = 16;
+  string peers_json = 17;
+  bool round_in_progress = 18;
+  string last_error = 19;
+}
+
+message PeerRegistryRequest {
+  string requester_id = 1;
+}
+
+message PeerRegistryResponse {
+  string genesis_json = 1;
+  uint64 latest_round = 2;
+  string latest_block_hash = 3;
+  string latest_global_weight_hash = 4;
+}
+
+message RegisterPeerRequest {
+  string hospital_id = 1;
+  string endpoint = 2;
+  string pubkey_hex = 3;
+  repeated double modality_mask = 4;
+  double initial_credit = 5;
+  bool propagate = 6;
+}
+
+message RegisterPeerResponse {
+  bool accepted = 1;
+  string message = 2;
+  uint32 total_peers = 3;
+  uint32 quorum_size = 4;
+}
+
+message TriggerRoundRequest {
+  uint64 target_round = 1;
+  string agg_method = 2;
+  string zkp_backend = 3;
+  string run_mode = 4;
+  uint32 local_steps = 5;
+  double sim_sleep_seconds = 6;
+}
+
+message TriggerRoundResponse {
+  bool accepted = 1;
+  string message = 2;
+  uint64 target_round = 3;
+}
