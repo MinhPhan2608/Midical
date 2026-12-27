@@ -214,6 +214,11 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
         self.round_in_progress: bool = False
         self.last_error: str = ""
         self._round_exec_lock = threading.Lock()
+        self.bytes_sent: int = 0
+        self.bytes_received: int = 0
+        self.last_train_loss: float = 0.0
+        self.started_at: float = time.time()
+        self.seen_peers: set[str] = {self.node_id}
 
         # Reload latest locally persisted round weights if restarting from existing ledger
         tip = self.ledger.get_latest_committed_block()
@@ -469,6 +474,10 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
             phase = self.current_phase
             in_prog = self.round_in_progress
             last_err = self.last_error
+            tx_b = self.bytes_sent
+            rx_b = self.bytes_received
+            t_loss = self.last_train_loss
+            conn_cnt = len(self.seen_peers)
         credit = float(tip.credit_scores.get(self.node_id, 100.0))
         return swarm_fl_pb2.NodeStatusResponse(
             hospital_id=self.node_id,
@@ -490,6 +499,11 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
             peers_json=json.dumps(peers_copy, sort_keys=True),
             round_in_progress=in_prog,
             last_error=last_err,
+            bytes_sent=tx_b,
+            bytes_received=rx_b,
+            last_train_loss=t_loss,
+            connected_peers=conn_cnt,
+            uptime_seconds=round(max(0.0, time.time() - self.started_at), 2),
         )
 
     def GetPeerRegistry(self, request, context):
@@ -608,6 +622,10 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
             context.abort(grpc.StatusCode.NOT_FOUND, f"Global weight for round {r_id} not available on {self.node_id}")
         w_hash, raw = item
         total = len(raw)
+        with self._lock:
+            self.bytes_sent += total
+            if request.requester_id and request.requester_id in self.genesis.peers:
+                self.seen_peers.add(str(request.requester_id))
         for offset in range(0, total, CHUNK_SIZE_BYTES):
             yield swarm_fl_pb2.WeightChunk(
                 data_chunk=raw[offset : offset + CHUNK_SIZE_BYTES],
@@ -695,6 +713,8 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
 
         ts_ms = int(time.time() * 1000)
         with self._lock:
+            self.bytes_received += len(raw_delta_bytes) + len(meta.zkp_proof_client)
+            self.seen_peers.add(hid)
             if meta.train_seconds > 0:
                 prev_ema = self.expected_train_times.get(hid, float(meta.train_seconds))
                 self.expected_train_times[hid] = update_ema_latency(prev_ema, float(meta.train_seconds))
@@ -710,6 +730,8 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
                 "client_sig_hex": bytes(meta.client_signature).hex(),
                 "delta_sd": delta_sd,
                 "train_seconds": float(meta.train_seconds),
+                "train_loss": float(meta.train_loss),
+                "payload_bytes": len(raw_delta_bytes),
             }
 
         receipt_msg = canonical_receipt_msg(
@@ -759,6 +781,11 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
         except Exception as exc:
             return swarm_fl_pb2.ConsensusAck(ok=False, message=f"Invalid JSON: {exc}")
 
+        with self._lock:
+            self.bytes_received += len(payload_bytes)
+            if sender in self.genesis.peers:
+                self.seen_peers.add(sender)
+
         self._bg_pool.submit(self._handle_consensus_async, msg_type, r_id, v_num, sender, payload)
         return swarm_fl_pb2.ConsensusAck(ok=True, message="Dispatched")
 
@@ -791,6 +818,9 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
         try:
             with grpc.insecure_channel(ep, options=GRPC_STREAM_OPTIONS) as ch:
                 swarm_fl_pb2_grpc.SwarmNodeServiceStub(ch).SendConsensusMessage(env, timeout=4.0)
+            with self._lock:
+                self.bytes_sent += len(payload_bytes)
+                self.seen_peers.add(target_id)
         except Exception as exc:
             logger.debug(f"[{self.node_id}] SendConsensusMessage({msg_type}) -> '{target_id}' failed: {exc}")
 
@@ -1066,6 +1096,7 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
                     client_signature=client_sig,
                     total_bytes=len(raw_bytes),
                     train_seconds=train_sec,
+                    train_loss=float(update_bundle.get("train_loss", 0.0)),
                 )
             )
             for off in range(0, len(raw_bytes), CHUNK_SIZE_BYTES):
@@ -1081,6 +1112,9 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
                     _chunk_gen(),
                     timeout=max(10.0, self.receipt_timeout_sec + len(raw_bytes) / (10 * 1024 * 1024)),
                 )
+            with self._lock:
+                self.bytes_sent += len(raw_bytes) + len(zkp_bytes)
+                self.seen_peers.add(leader_id)
             if receipt.accepted:
                 leader_pub = self.genesis.pubkeys_map.get(leader_id, "")
                 rec_msg = canonical_receipt_msg(
@@ -1176,6 +1210,9 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
                 sd = deserialize_tensor_dict(bytes(buf))
                 actual_hash = compute_deterministic_weight_hash(sd)
                 if actual_hash == expected_hash:
+                    with self._lock:
+                        self.bytes_received += len(buf)
+                        self.seen_peers.add(pid)
                     logger.info(
                         f"[{self.node_id}] Downloaded & SHA256-verified Global Model R={round_id} "
                         f"from '{pid}' ({len(buf)/1024:.1f} KiB, hash={actual_hash[:12]}...)"
@@ -1259,6 +1296,7 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
             f"Credits={last_block.credit_scores.get(self.node_id, 100.0):.1f} ==="
         )
         t_start = time.time()
+        local_metrics: dict[str, Any] = {}
         local_sd, delta_sd, _ = train_hospital_local_step(
             global_sd=self.current_global_weights,
             hospital_id=self.node_id,
@@ -1270,7 +1308,10 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
             max_delta_l2=(self.genesis.tau_sq ** 0.5) * 0.6,
             fedprox_mu=(self.fedprox_mu if self.agg_method == "fedprox" else 0.0),
             data_dir=self.data_dir,
+            metrics_out=local_metrics,
         )
+        with self._lock:
+            self.last_train_loss = float(local_metrics.get("avg_train_loss", 0.0))
 
         # Optional Byzantine Client Fault Injection (Section 8 & 9 Verification)
         if self.byzantine_mode == "poison_gradient":
@@ -1319,6 +1360,7 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
             "commitment_ci": commitment_ci,
             "zkp_proof_bytes": zkp_proof_bytes,
             "train_seconds": train_prove_elapsed,
+            "train_loss": float(local_metrics.get("avg_train_loss", 0.0)),
         }
         self.my_round_update_cache[round_id] = update_bundle
 
@@ -1462,6 +1504,8 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
                 "client_sig_hex": own_sig_hex,
                 "delta_sd": own_bundle["delta_sd"],
                 "train_seconds": own_bundle["train_seconds"],
+                "train_loss": float(own_bundle.get("train_loss", 0.0)),
+                "payload_bytes": len(own_bundle["delta_bytes"]),
             }
 
         # Dynamic T_collect window (85th percentile of observed hospital durations or default)
@@ -1666,6 +1710,24 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
         with self._lock:
             high_qc_dict = self.hotstuff.high_qc.to_dict() if self.hotstuff.high_qc else None
 
+        valid_losses = [
+            float(subs_snapshot[cid].get("train_loss", 0.0))
+            for cid in valid_order
+            if cid in subs_snapshot and float(subs_snapshot[cid].get("train_loss", 0.0)) > 0
+        ]
+        avg_loss_val = round(sum(valid_losses) / len(valid_losses), 6) if valid_losses else 0.0
+        total_delta_bytes = sum(int(subs_snapshot[cid].get("payload_bytes", 0)) for cid in valid_order if cid in subs_snapshot)
+        max_train_sec = max(
+            (float(subs_snapshot[cid].get("train_seconds", 0.0)) for cid in valid_order if cid in subs_snapshot),
+            default=0.0,
+        )
+        round_metrics_dict = {
+            "avg_train_loss": avg_loss_val,
+            "bytes_exchanged": total_delta_bytes,
+            "round_duration_sec": round(max_train_sec + (time.time() - wait_start), 3),
+            "zkp_backend": self.zkp_backend,
+        }
+
         block = Block(
             round_id=round_id,
             view_number=view_number,
@@ -1682,6 +1744,7 @@ class HospitalSwarmNode(swarm_fl_pb2_grpc.SwarmNodeServiceServicer):
             leader_window=next_window,
             high_qc=high_qc_dict,
             new_peers=new_peers_for_block,
+            round_metrics=round_metrics_dict,
         )
         b_hash = block.compute_hash()
         block.proposer_sig_hex = sign_hex(self.privkey_hex, b_hash.encode("utf-8"))

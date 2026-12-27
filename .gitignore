@@ -6,3 +6,9 @@ __pycache__/
 *.pyc
 .DS_Store
 *~
+logs/
+manu_artifacts/
+split/
+*.sh
+*.docx
+*.pdf

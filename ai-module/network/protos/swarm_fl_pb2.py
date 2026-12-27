@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0eswarm_fl.proto\x12\rhospitalswarm\"\xee\x01\n\x10\x43lientUpdateMeta\x12\x10\n\x08round_id\x18\x01 \x01(\x04\x12\x13\n\x0bview_number\x18\x02 \x01(\x04\x12\x13\n\x0bhospital_id\x18\x03 \x01(\t\x12\r\n\x05nonce\x18\x04 \x01(\t\x12\x18\n\x10\x62\x61se_weight_hash\x18\x05 \x01(\t\x12\x15\n\rcommitment_ci\x18\x06 \x01(\t\x12\x18\n\x10zkp_proof_client\x18\x07 \x01(\x0c\x12\x18\n\x10\x63lient_signature\x18\x08 \x01(\x0c\x12\x13\n\x0btotal_bytes\x18\t \x01(\x04\x12\x15\n\rtrain_seconds\x18\n \x01(\x01\"e\n\x11\x43lientUpdateChunk\x12/\n\x04meta\x18\x01 \x01(\x0b\x32\x1f.hospitalswarm.ClientUpdateMetaH\x00\x12\x14\n\ndata_chunk\x18\x02 \x01(\x0cH\x00\x42\t\n\x07payload\"\xce\x01\n\rSignedReceipt\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x15\n\rreject_reason\x18\x02 \x01(\t\x12\x10\n\x08round_id\x18\x03 \x01(\x04\x12\x13\n\x0bview_number\x18\x04 \x01(\x04\x12\x13\n\x0bhospital_id\x18\x05 \x01(\t\x12\x11\n\tleader_id\x18\x06 \x01(\t\x12\x15\n\rcommitment_ci\x18\x07 \x01(\t\x12\x14\n\x0ctimestamp_ms\x18\x08 \x01(\x03\x12\x18\n\x10leader_signature\x18\t \x01(\x0c\"X\n\x15WeightDownloadRequest\x12\x10\n\x08round_id\x18\x01 \x01(\x04\x12\x14\n\x0crequester_id\x18\x02 \x01(\t\x12\x17\n\x0f\x65xpected_sha256\x18\x03 \x01(\t\"O\n\x0bWeightChunk\x12\x12\n\ndata_chunk\x18\x01 \x01(\x0c\x12\x17\n\x0f\x65xpected_sha256\x18\x02 \x01(\t\x12\x13\n\x0btotal_bytes\x18\x03 \x01(\x04\"\x88\x01\n\x11\x43onsensusEnvelope\x12\x10\n\x08msg_type\x18\x01 \x01(\t\x12\x10\n\x08round_id\x18\x02 \x01(\x04\x12\x13\n\x0bview_number\x18\x03 \x01(\x04\x12\x11\n\tsender_id\x18\x04 \x01(\t\x12\x14\n\x0cpayload_json\x18\x05 \x01(\x0c\x12\x11\n\tsignature\x18\x06 \x01(\x0c\"+\n\x0c\x43onsensusAck\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"=\n\x11SyncBlocksRequest\x12\x12\n\nfrom_round\x18\x01 \x01(\x04\x12\x14\n\x0crequester_id\x18\x02 \x01(\t\"?\n\x12SyncBlocksResponse\x12\x13\n\x0b\x62locks_json\x18\x01 \x03(\x0c\x12\x14\n\x0clatest_round\x18\x02 \x01(\x04\"J\n\x08PeerPing\x12\x11\n\tsender_id\x18\x01 \x01(\t\x12\x15\n\rcurrent_round\x18\x02 \x01(\x04\x12\x14\n\x0c\x63urrent_view\x18\x03 \x01(\x04\"c\n\x08PeerPong\x12\r\n\x05ready\x18\x01 \x01(\x08\x12\x14\n\x0cresponder_id\x18\x02 \x01(\t\x12\x17\n\x0f\x63ommitted_round\x18\x03 \x01(\x04\x12\x19\n\x11latest_block_hash\x18\x04 \x01(\t\")\n\x11NodeStatusRequest\x12\x14\n\x0crequester_id\x18\x01 \x01(\t\"\xc5\x03\n\x12NodeStatusResponse\x12\x13\n\x0bhospital_id\x18\x01 \x01(\t\x12\r\n\x05ready\x18\x02 \x01(\x08\x12\x17\n\x0f\x63ommitted_round\x18\x03 \x01(\x04\x12\x15\n\rcurrent_round\x18\x04 \x01(\x04\x12\x14\n\x0c\x63urrent_view\x18\x05 \x01(\x04\x12\x15\n\rcurrent_phase\x18\x06 \x01(\t\x12\x12\n\nagg_method\x18\x07 \x01(\t\x12\x13\n\x0bzkp_backend\x18\x08 \x01(\t\x12\x10\n\x08run_mode\x18\t \x01(\t\x12\x14\n\x0c\x63redit_score\x18\n \x01(\x01\x12\x15\n\rmodality_mask\x18\x0b \x03(\x01\x12\x19\n\x11latest_block_hash\x18\x0c \x01(\t\x12!\n\x19latest_global_weight_hash\x18\r \x01(\t\x12\x13\n\x0btotal_peers\x18\x0e \x01(\r\x12\x13\n\x0bquorum_size\x18\x0f \x01(\r\x12\x1b\n\x13local_dataset_count\x18\x10 \x01(\r\x12\x12\n\npeers_json\x18\x11 \x01(\t\x12\x19\n\x11round_in_progress\x18\x12 \x01(\x08\x12\x12\n\nlast_error\x18\x13 \x01(\t\"+\n\x13PeerRegistryRequest\x12\x14\n\x0crequester_id\x18\x01 \x01(\t\"\x80\x01\n\x14PeerRegistryResponse\x12\x14\n\x0cgenesis_json\x18\x01 \x01(\t\x12\x14\n\x0clatest_round\x18\x02 \x01(\x04\x12\x19\n\x11latest_block_hash\x18\x03 \x01(\t\x12!\n\x19latest_global_weight_hash\x18\x04 \x01(\t\"\x92\x01\n\x13RegisterPeerRequest\x12\x13\n\x0bhospital_id\x18\x01 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x02 \x01(\t\x12\x12\n\npubkey_hex\x18\x03 \x01(\t\x12\x15\n\rmodality_mask\x18\x04 \x03(\x01\x12\x16\n\x0einitial_credit\x18\x05 \x01(\x01\x12\x11\n\tpropagate\x18\x06 \x01(\x08\"c\n\x14RegisterPeerResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x13\n\x0btotal_peers\x18\x03 \x01(\r\x12\x13\n\x0bquorum_size\x18\x04 \x01(\r\"\x96\x01\n\x13TriggerRoundRequest\x12\x14\n\x0ctarget_round\x18\x01 \x01(\x04\x12\x12\n\nagg_method\x18\x02 \x01(\t\x12\x13\n\x0bzkp_backend\x18\x03 \x01(\t\x12\x10\n\x08run_mode\x18\x04 \x01(\t\x12\x13\n\x0blocal_steps\x18\x05 \x01(\r\x12\x19\n\x11sim_sleep_seconds\x18\x06 \x01(\x01\"O\n\x14TriggerRoundResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x14\n\x0ctarget_round\x18\x03 \x01(\x04\x32\xe4\x06\n\x10SwarmNodeService\x12V\n\x12SubmitClientUpdate\x12 .hospitalswarm.ClientUpdateChunk\x1a\x1c.hospitalswarm.SignedReceipt(\x01\x12Z\n\x14\x44ownloadGlobalWeight\x12$.hospitalswarm.WeightDownloadRequest\x1a\x1a.hospitalswarm.WeightChunk0\x01\x12U\n\x14SendConsensusMessage\x12 .hospitalswarm.ConsensusEnvelope\x1a\x1b.hospitalswarm.ConsensusAck\x12Q\n\nSyncBlocks\x12 .hospitalswarm.SyncBlocksRequest\x1a!.hospitalswarm.SyncBlocksResponse\x12<\n\x08PingPeer\x12\x17.hospitalswarm.PeerPing\x1a\x17.hospitalswarm.PeerPong\x12T\n\rGetNodeStatus\x12 .hospitalswarm.NodeStatusRequest\x1a!.hospitalswarm.NodeStatusResponse\x12P\n\tGetLedger\x12 .hospitalswarm.SyncBlocksRequest\x1a!.hospitalswarm.SyncBlocksResponse\x12Z\n\x0fGetPeerRegistry\x12\".hospitalswarm.PeerRegistryRequest\x1a#.hospitalswarm.PeerRegistryResponse\x12W\n\x0cRegisterPeer\x12\".hospitalswarm.RegisterPeerRequest\x1a#.hospitalswarm.RegisterPeerResponse\x12W\n\x0cTriggerRound\x12\".hospitalswarm.TriggerRoundRequest\x1a#.hospitalswarm.TriggerRoundResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0eswarm_fl.proto\x12\rhospitalswarm\"\x82\x02\n\x10\x43lientUpdateMeta\x12\x10\n\x08round_id\x18\x01 \x01(\x04\x12\x13\n\x0bview_number\x18\x02 \x01(\x04\x12\x13\n\x0bhospital_id\x18\x03 \x01(\t\x12\r\n\x05nonce\x18\x04 \x01(\t\x12\x18\n\x10\x62\x61se_weight_hash\x18\x05 \x01(\t\x12\x15\n\rcommitment_ci\x18\x06 \x01(\t\x12\x18\n\x10zkp_proof_client\x18\x07 \x01(\x0c\x12\x18\n\x10\x63lient_signature\x18\x08 \x01(\x0c\x12\x13\n\x0btotal_bytes\x18\t \x01(\x04\x12\x15\n\rtrain_seconds\x18\n \x01(\x01\x12\x12\n\ntrain_loss\x18\x0b \x01(\x01\"e\n\x11\x43lientUpdateChunk\x12/\n\x04meta\x18\x01 \x01(\x0b\x32\x1f.hospitalswarm.ClientUpdateMetaH\x00\x12\x14\n\ndata_chunk\x18\x02 \x01(\x0cH\x00\x42\t\n\x07payload\"\xce\x01\n\rSignedReceipt\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x15\n\rreject_reason\x18\x02 \x01(\t\x12\x10\n\x08round_id\x18\x03 \x01(\x04\x12\x13\n\x0bview_number\x18\x04 \x01(\x04\x12\x13\n\x0bhospital_id\x18\x05 \x01(\t\x12\x11\n\tleader_id\x18\x06 \x01(\t\x12\x15\n\rcommitment_ci\x18\x07 \x01(\t\x12\x14\n\x0ctimestamp_ms\x18\x08 \x01(\x03\x12\x18\n\x10leader_signature\x18\t \x01(\x0c\"X\n\x15WeightDownloadRequest\x12\x10\n\x08round_id\x18\x01 \x01(\x04\x12\x14\n\x0crequester_id\x18\x02 \x01(\t\x12\x17\n\x0f\x65xpected_sha256\x18\x03 \x01(\t\"O\n\x0bWeightChunk\x12\x12\n\ndata_chunk\x18\x01 \x01(\x0c\x12\x17\n\x0f\x65xpected_sha256\x18\x02 \x01(\t\x12\x13\n\x0btotal_bytes\x18\x03 \x01(\x04\"\x88\x01\n\x11\x43onsensusEnvelope\x12\x10\n\x08msg_type\x18\x01 \x01(\t\x12\x10\n\x08round_id\x18\x02 \x01(\x04\x12\x13\n\x0bview_number\x18\x03 \x01(\x04\x12\x11\n\tsender_id\x18\x04 \x01(\t\x12\x14\n\x0cpayload_json\x18\x05 \x01(\x0c\x12\x11\n\tsignature\x18\x06 \x01(\x0c\"+\n\x0c\x43onsensusAck\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\"=\n\x11SyncBlocksRequest\x12\x12\n\nfrom_round\x18\x01 \x01(\x04\x12\x14\n\x0crequester_id\x18\x02 \x01(\t\"?\n\x12SyncBlocksResponse\x12\x13\n\x0b\x62locks_json\x18\x01 \x03(\x0c\x12\x14\n\x0clatest_round\x18\x02 \x01(\x04\"J\n\x08PeerPing\x12\x11\n\tsender_id\x18\x01 \x01(\t\x12\x15\n\rcurrent_round\x18\x02 \x01(\x04\x12\x14\n\x0c\x63urrent_view\x18\x03 \x01(\x04\"c\n\x08PeerPong\x12\r\n\x05ready\x18\x01 \x01(\x08\x12\x14\n\x0cresponder_id\x18\x02 \x01(\t\x12\x17\n\x0f\x63ommitted_round\x18\x03 \x01(\x04\x12\x19\n\x11latest_block_hash\x18\x04 \x01(\t\")\n\x11NodeStatusRequest\x12\x14\n\x0crequester_id\x18\x01 \x01(\t\"\xbb\x04\n\x12NodeStatusResponse\x12\x13\n\x0bhospital_id\x18\x01 \x01(\t\x12\r\n\x05ready\x18\x02 \x01(\x08\x12\x17\n\x0f\x63ommitted_round\x18\x03 \x01(\x04\x12\x15\n\rcurrent_round\x18\x04 \x01(\x04\x12\x14\n\x0c\x63urrent_view\x18\x05 \x01(\x04\x12\x15\n\rcurrent_phase\x18\x06 \x01(\t\x12\x12\n\nagg_method\x18\x07 \x01(\t\x12\x13\n\x0bzkp_backend\x18\x08 \x01(\t\x12\x10\n\x08run_mode\x18\t \x01(\t\x12\x14\n\x0c\x63redit_score\x18\n \x01(\x01\x12\x15\n\rmodality_mask\x18\x0b \x03(\x01\x12\x19\n\x11latest_block_hash\x18\x0c \x01(\t\x12!\n\x19latest_global_weight_hash\x18\r \x01(\t\x12\x13\n\x0btotal_peers\x18\x0e \x01(\r\x12\x13\n\x0bquorum_size\x18\x0f \x01(\r\x12\x1b\n\x13local_dataset_count\x18\x10 \x01(\r\x12\x12\n\npeers_json\x18\x11 \x01(\t\x12\x19\n\x11round_in_progress\x18\x12 \x01(\x08\x12\x12\n\nlast_error\x18\x13 \x01(\t\x12\x12\n\nbytes_sent\x18\x14 \x01(\x04\x12\x16\n\x0e\x62ytes_received\x18\x15 \x01(\x04\x12\x17\n\x0flast_train_loss\x18\x16 \x01(\x01\x12\x17\n\x0f\x63onnected_peers\x18\x17 \x01(\r\x12\x16\n\x0euptime_seconds\x18\x18 \x01(\x01\"+\n\x13PeerRegistryRequest\x12\x14\n\x0crequester_id\x18\x01 \x01(\t\"\x80\x01\n\x14PeerRegistryResponse\x12\x14\n\x0cgenesis_json\x18\x01 \x01(\t\x12\x14\n\x0clatest_round\x18\x02 \x01(\x04\x12\x19\n\x11latest_block_hash\x18\x03 \x01(\t\x12!\n\x19latest_global_weight_hash\x18\x04 \x01(\t\"\x92\x01\n\x13RegisterPeerRequest\x12\x13\n\x0bhospital_id\x18\x01 \x01(\t\x12\x10\n\x08\x65ndpoint\x18\x02 \x01(\t\x12\x12\n\npubkey_hex\x18\x03 \x01(\t\x12\x15\n\rmodality_mask\x18\x04 \x03(\x01\x12\x16\n\x0einitial_credit\x18\x05 \x01(\x01\x12\x11\n\tpropagate\x18\x06 \x01(\x08\"c\n\x14RegisterPeerResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x13\n\x0btotal_peers\x18\x03 \x01(\r\x12\x13\n\x0bquorum_size\x18\x04 \x01(\r\"\x96\x01\n\x13TriggerRoundRequest\x12\x14\n\x0ctarget_round\x18\x01 \x01(\x04\x12\x12\n\nagg_method\x18\x02 \x01(\t\x12\x13\n\x0bzkp_backend\x18\x03 \x01(\t\x12\x10\n\x08run_mode\x18\x04 \x01(\t\x12\x13\n\x0blocal_steps\x18\x05 \x01(\r\x12\x19\n\x11sim_sleep_seconds\x18\x06 \x01(\x01\"O\n\x14TriggerRoundResponse\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x14\n\x0ctarget_round\x18\x03 \x01(\x04\x32\xe4\x06\n\x10SwarmNodeService\x12V\n\x12SubmitClientUpdate\x12 .hospitalswarm.ClientUpdateChunk\x1a\x1c.hospitalswarm.SignedReceipt(\x01\x12Z\n\x14\x44ownloadGlobalWeight\x12$.hospitalswarm.WeightDownloadRequest\x1a\x1a.hospitalswarm.WeightChunk0\x01\x12U\n\x14SendConsensusMessage\x12 .hospitalswarm.ConsensusEnvelope\x1a\x1b.hospitalswarm.ConsensusAck\x12Q\n\nSyncBlocks\x12 .hospitalswarm.SyncBlocksRequest\x1a!.hospitalswarm.SyncBlocksResponse\x12<\n\x08PingPeer\x12\x17.hospitalswarm.PeerPing\x1a\x17.hospitalswarm.PeerPong\x12T\n\rGetNodeStatus\x12 .hospitalswarm.NodeStatusRequest\x1a!.hospitalswarm.NodeStatusResponse\x12P\n\tGetLedger\x12 .hospitalswarm.SyncBlocksRequest\x1a!.hospitalswarm.SyncBlocksResponse\x12Z\n\x0fGetPeerRegistry\x12\".hospitalswarm.PeerRegistryRequest\x1a#.hospitalswarm.PeerRegistryResponse\x12W\n\x0cRegisterPeer\x12\".hospitalswarm.RegisterPeerRequest\x1a#.hospitalswarm.RegisterPeerResponse\x12W\n\x0cTriggerRound\x12\".hospitalswarm.TriggerRoundRequest\x1a#.hospitalswarm.TriggerRoundResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -32,43 +32,43 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'swarm_fl_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
   _globals['_CLIENTUPDATEMETA']._serialized_start=34
-  _globals['_CLIENTUPDATEMETA']._serialized_end=272
-  _globals['_CLIENTUPDATECHUNK']._serialized_start=274
-  _globals['_CLIENTUPDATECHUNK']._serialized_end=375
-  _globals['_SIGNEDRECEIPT']._serialized_start=378
-  _globals['_SIGNEDRECEIPT']._serialized_end=584
-  _globals['_WEIGHTDOWNLOADREQUEST']._serialized_start=586
-  _globals['_WEIGHTDOWNLOADREQUEST']._serialized_end=674
-  _globals['_WEIGHTCHUNK']._serialized_start=676
-  _globals['_WEIGHTCHUNK']._serialized_end=755
-  _globals['_CONSENSUSENVELOPE']._serialized_start=758
-  _globals['_CONSENSUSENVELOPE']._serialized_end=894
-  _globals['_CONSENSUSACK']._serialized_start=896
-  _globals['_CONSENSUSACK']._serialized_end=939
-  _globals['_SYNCBLOCKSREQUEST']._serialized_start=941
-  _globals['_SYNCBLOCKSREQUEST']._serialized_end=1002
-  _globals['_SYNCBLOCKSRESPONSE']._serialized_start=1004
-  _globals['_SYNCBLOCKSRESPONSE']._serialized_end=1067
-  _globals['_PEERPING']._serialized_start=1069
-  _globals['_PEERPING']._serialized_end=1143
-  _globals['_PEERPONG']._serialized_start=1145
-  _globals['_PEERPONG']._serialized_end=1244
-  _globals['_NODESTATUSREQUEST']._serialized_start=1246
-  _globals['_NODESTATUSREQUEST']._serialized_end=1287
-  _globals['_NODESTATUSRESPONSE']._serialized_start=1290
-  _globals['_NODESTATUSRESPONSE']._serialized_end=1743
-  _globals['_PEERREGISTRYREQUEST']._serialized_start=1745
-  _globals['_PEERREGISTRYREQUEST']._serialized_end=1788
-  _globals['_PEERREGISTRYRESPONSE']._serialized_start=1791
-  _globals['_PEERREGISTRYRESPONSE']._serialized_end=1919
-  _globals['_REGISTERPEERREQUEST']._serialized_start=1922
-  _globals['_REGISTERPEERREQUEST']._serialized_end=2068
-  _globals['_REGISTERPEERRESPONSE']._serialized_start=2070
-  _globals['_REGISTERPEERRESPONSE']._serialized_end=2169
-  _globals['_TRIGGERROUNDREQUEST']._serialized_start=2172
-  _globals['_TRIGGERROUNDREQUEST']._serialized_end=2322
-  _globals['_TRIGGERROUNDRESPONSE']._serialized_start=2324
-  _globals['_TRIGGERROUNDRESPONSE']._serialized_end=2403
-  _globals['_SWARMNODESERVICE']._serialized_start=2406
-  _globals['_SWARMNODESERVICE']._serialized_end=3274
+  _globals['_CLIENTUPDATEMETA']._serialized_end=292
+  _globals['_CLIENTUPDATECHUNK']._serialized_start=294
+  _globals['_CLIENTUPDATECHUNK']._serialized_end=395
+  _globals['_SIGNEDRECEIPT']._serialized_start=398
+  _globals['_SIGNEDRECEIPT']._serialized_end=604
+  _globals['_WEIGHTDOWNLOADREQUEST']._serialized_start=606
+  _globals['_WEIGHTDOWNLOADREQUEST']._serialized_end=694
+  _globals['_WEIGHTCHUNK']._serialized_start=696
+  _globals['_WEIGHTCHUNK']._serialized_end=775
+  _globals['_CONSENSUSENVELOPE']._serialized_start=778
+  _globals['_CONSENSUSENVELOPE']._serialized_end=914
+  _globals['_CONSENSUSACK']._serialized_start=916
+  _globals['_CONSENSUSACK']._serialized_end=959
+  _globals['_SYNCBLOCKSREQUEST']._serialized_start=961
+  _globals['_SYNCBLOCKSREQUEST']._serialized_end=1022
+  _globals['_SYNCBLOCKSRESPONSE']._serialized_start=1024
+  _globals['_SYNCBLOCKSRESPONSE']._serialized_end=1087
+  _globals['_PEERPING']._serialized_start=1089
+  _globals['_PEERPING']._serialized_end=1163
+  _globals['_PEERPONG']._serialized_start=1165
+  _globals['_PEERPONG']._serialized_end=1264
+  _globals['_NODESTATUSREQUEST']._serialized_start=1266
+  _globals['_NODESTATUSREQUEST']._serialized_end=1307
+  _globals['_NODESTATUSRESPONSE']._serialized_start=1310
+  _globals['_NODESTATUSRESPONSE']._serialized_end=1881
+  _globals['_PEERREGISTRYREQUEST']._serialized_start=1883
+  _globals['_PEERREGISTRYREQUEST']._serialized_end=1926
+  _globals['_PEERREGISTRYRESPONSE']._serialized_start=1929
+  _globals['_PEERREGISTRYRESPONSE']._serialized_end=2057
+  _globals['_REGISTERPEERREQUEST']._serialized_start=2060
+  _globals['_REGISTERPEERREQUEST']._serialized_end=2206
+  _globals['_REGISTERPEERRESPONSE']._serialized_start=2208
+  _globals['_REGISTERPEERRESPONSE']._serialized_end=2307
+  _globals['_TRIGGERROUNDREQUEST']._serialized_start=2310
+  _globals['_TRIGGERROUNDREQUEST']._serialized_end=2460
+  _globals['_TRIGGERROUNDRESPONSE']._serialized_start=2462
+  _globals['_TRIGGERROUNDRESPONSE']._serialized_end=2541
+  _globals['_SWARMNODESERVICE']._serialized_start=2544
+  _globals['_SWARMNODESERVICE']._serialized_end=3412
 # @@protoc_insertion_point(module_scope)

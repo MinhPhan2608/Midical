@@ -1,164 +1,89 @@
-# Decentralized Swarm Learning for Medical Image Segmentation
+# SwarmNeuro — Decentralized Swarm Learning & 8-Channel Brain Tumor Segmentation Platform (SE374)
 
-A decentralized Swarm Learning-like platform engineered for privacy-preserving, cross-institutional brain tumor segmentation (BraTS 2020, 2021, and 2022) using MONAI Foundation Models (SwinUNETR 3D / 2D Dense-UNet) and Orthogonal Projection Continual Merging (OPCM) over pure gRPC peer-to-peer networking.
-
----
-
-## 1. System Architecture
-
-The repository implements a decentralized, Byzantine-resilient architecture partitioned into three operational tiers:
-
-```
-                          ┌────────────────────────┐
-                          │   Tracker / Registry   │ (Cold-start barrier,
-                          │     (Port :50050)      │  Liveness, SyncState)
-                          └───────────┬────────────┘
-                                      │ gRPC Manifest
-                                      ▼
-    ┌─────────────────────────────────┼─────────────────────────────────┐
-    │                                 │                                 │
-    ▼                                 ▼                                 ▼
-┌──────────────────────┐    ┌──────────────────────┐    ┌──────────────────────┐
-│ Hospital Node 1      │    │ Hospital Node 2      │    │ Hospital Node 3      │
-│ (BraTS 2020, :50051) │    │ (BraTS 2021, :50052) │    │ (BraTS 2022, :50053) │
-│                      │    │                      │    │                      │
-│ [SwinUNETR Local]    │◄───┼─►[SwinUNETR Local]   │◄───┼─►[SwinUNETR Local]   │
-│                      │    │  (Dynamic Pacing)    │    │                      │
-└──────────┬───────────┘    └──────────┬───────────┘    └──────────┬───────────┘
-           │                           │                           │
-           └───────────────────────────┴───────────────────────────┘
-                           gRPC Streaming / OPCM Aggregation
-                               (Rotational Round Leader)
-```
-
-### Core Components:
-1. **`ai-module/network/` (Data & Control Plane)**: Pure Python gRPC communication engine. Features deterministic hash-based leader election, cold-start registration barrier, dynamic percentile-based latency pacing, chunked tensor streaming, and local cache autonomous mode.
-2. **`ai-module/dl_core/` (Deep Learning Engine)**: PyTorch & MONAI architectures (SwinUNETR 3D Transformer and 2D Dense-UNet), standardized multi-modal MRI preprocessing, and the Orthogonal Projection Continual Merging (OPCM) federated aggregator.
-3. **`backend/` & `frontend/`**: Control plane and clinical interface services (WIP).
+A full-stack decentralized clinical AI platform built on:
+- **AI & Federated Methodology (`kaboom-ieee`)**: 8-channel modality-conditioned 2D `DenseUNet2DFoundation` (44.15M params, supporting 1–4 MRI sequences `[FLAIR, T1, T1ce, T2]` with missing-modality binary masks), **Fed-TIES** (magnitude-trimmed sign-consensus merging) and **Fed-MSCR** (8-channel modality-aware stem-gated sign-consensus merging), plus `Fed-OPCM`, `FedAvg`, and `FedProx`.
+- **Pure-P2P Consensus & Cryptography (`ai-module/`)**: Basic 3-Phase **HotStuff BFT** consensus over gRPC HTTP/2 streaming, **Zero-Knowledge Proofs** (Halo2 `EZKL` & `fast` algebraic transcript), Weighted Round-Robin Leader Election, Two-Way Reputation Credit/Slashing Ledger, and **Dynamic Hospital Node Onboarding** (`RegisterPeer`, `GetPeerRegistry`, `Block.new_peers`).
+- **Control Plane & Auth (`backend/`)**: Lean FastAPI + PostgreSQL + JWT RBAC (`NETWORK_ADMIN`, `HOSPITAL_ADMIN`, `DOCTOR`), SSE live telemetry, local node subprocess spawner & external config bundle exporter, and async inference bridge.
+- **Clinical & Swarm Web UI (`frontend/`)**: React 19 + TypeScript + Tailwind CSS + `@niivue/niivue` 2D MPR / 3D medical viewer + Recharts reputation analytics.
 
 ---
 
-## 2. Key Algorithms & Innovations
+## 1. Quick Start
 
-### A. Orthogonal Projection for Continual Merging (Federated-OPCM)
-Traditional Federated Averaging (FedAvg) suffers from client drift and catastrophic forgetting under severe non-IID cross-hospital distributions. Federated-OPCM neutralizes gradient interference across institutions:
-- Each client calculates local parameter update relative to foundation initialization: $\Delta W_k = W_k - \Theta_0$.
-- The elected Leader projects client updates onto the orthogonal complement of the accumulated gradient subspace:
-  $$U_{\text{accum}} \leftarrow \text{Orthogonalize}(\Delta W_1, \dots, \Delta W_K)$$
-  $$\Delta W_{\text{merged}} = \sum_{k=1}^K \text{Project}_{\perp}(U_{\text{accum}}, \Delta W_k)$$
-- Guarantees multi-task knowledge retention without requiring hospitals to centralize raw MRI scans.
+### Option A: Local macOS Development (Apple Silicon MPS / CPU + Local PostgreSQL)
+1. Ensure PostgreSQL 16 is running with database `se374_swarm` (or set `DATABASE_URL` in `backend/.env` based on `backend/.env.example`):
+   ```bash
+   docker run -d --name se374_pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=se374_swarm -p 5432:5432 postgres:16-alpine
+   ```
+2. Launch the complete stack (4 Genesis Swarm Daemon Nodes + AI Inference Service `:8001` + FastAPI `:8000` + Vite UI `:5173`):
+   ```bash
+   ./dev_up.sh
+   ```
+3. Open **http://localhost:5173** and sign in with seeded demo accounts:
+   - **`NETWORK_ADMIN`**: `admin@swarm.med` / `admin123` (approve & spawn new hospital nodes, trigger Swarm rounds)
+   - **`HOSPITAL_ADMIN`**: `hospadmin@brats2020.med` / `hosp123` (register hospital node, export config bundle, add doctors)
+   - **`DOCTOR`**: `doctor@brats2020.med` / `doctor123` (run Global Model inference on 1–4 NIfTI scans, annotate/contribute local training samples)
+4. Stop all local processes:
+   ```bash
+   ./dev_down.sh
+   ```
 
-### B. Deterministic Pseudo-Random Leader Election
-Eliminates heavy consensus protocols (Raft/Paxos) by executing deterministic hashing over sorted active nodes:
-$$\text{Leader\_Index}_r = \text{SHA256}(r \parallel \text{Seed}) \pmod{K}$$
-With `Seed = 7`, round leaders rotate fairly across participating hospital nodes every communication round.
-
-### C. Tracker Cold-Start Registration Barrier (`WAITING_FOR_NODES`)
-Prevents startup desynchronization and race conditions when clinical nodes start up at varying speeds:
-- **Fast-Path**: If all expected nodes (`--expected-nodes`) register, the barrier unblocks immediately and Round 1 begins in lockstep.
-- **Timeout-Path**: If `--cold-start-timeout` (15s) expires, checks Quorum condition ($K_{\text{active}} \ge \lceil K_{\text{expected}} \times q \rceil$ with $q = 0.75$). If met, proceeds with registered nodes; otherwise aborts cleanly with `FAILED_PRECONDITION`.
-
-### D. Percentile Dynamic Latency Pacing (Straggler Mitigation)
-Rather than waiting for the slowest client node, the round leader applies adaptive deadlines:
-1. Tracks execution history using Exponential Moving Average ($\gamma = 0.75$):
-   $$\hat{T}_k^{(r)} = \gamma \hat{T}_k^{(r-1)} + (1 - \gamma) T_{k, \text{observed}}^{(r)}$$
-2. Computes quorum deadline (e.g. 75th percentile $P_{75}$) with gRPC network headroom ($\beta = 0.20$):
-   $$T_{\text{target}} = \text{Percentile}(\{\hat{T}_k\}, q), \quad T_{\text{deadline}} = T_{\text{target}} \times (1 + \beta_{\text{network}})$$
-3. Leader closes registration and executes OPCM aggregation as soon as $T_{\text{deadline}}$ fires and $\ge 75\%$ of participants have submitted weights.
-
----
-
-## 3. Benchmark & Experimental Results
-
-Evaluated across BraTS 2020, 2021, and 2022 datasets on a pooled multi-institutional validation cohort:
-
-| Architecture | Strategy | WT Dice | TC Dice | ET Dice | Mean Dice |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **BrainFM (3D U-Net)** | Continual OPCM (Sequential) | 0.6626 | 0.6708 | 0.5670 | 0.6335 |
-| **BrainFM (3D U-Net)** | **Federated-OPCM (15 Rounds)** | **0.8881** | **0.8029** | **0.7398** | **0.8103** |
-| **2D Dense-UNet** | Local BraTS2020 | 0.8920 | 0.8410 | 0.7580 | 0.8303 |
-| **2D Dense-UNet** | FedAvg (Round 22) | 0.9068 | 0.8742 | 0.7974 | 0.8595 |
-| **SwinUNETR 3D** | Local BraTS2020 (12 epochs) | 0.9185 | 0.8379 | 0.7559 | 0.8375 |
-| **SwinUNETR 3D** | Local BraTS2021 (12 epochs) | 0.9208 | 0.8350 | 0.7598 | 0.8386 |
-| **SwinUNETR 3D** | Local BraTS2022 (12 epochs) | 0.9055 | 0.7821 | 0.7264 | 0.8047 |
-| **SwinUNETR 3D** | Continual OPCM (One-shot) | 0.9182 | 0.8166 | 0.7455 | 0.8268 |
-| **SwinUNETR 3D** | **Federated-OPCM (Proposed)** | **0.9263** | **0.8682** | **0.7764** | **0.8570** |
-
-*Key Takeaway: Federated-OPCM on SwinUNETR foundation models achieved the highest overall score (0.8570 Mean Dice), outperforming all isolated local hospital training and traditional continual learning without centralization.*
-
----
-
-## 4. Quick Start (Terminal / P2P Swarm Run)
-
-> [!NOTE]
-> No Docker required. The network runs directly as pure Python gRPC background services.
-
-### Automated Run via Shell Script:
+### Option B: Full-Stack Docker Compose
 ```bash
-# 1. Clone repository and enter project root
-cd /Users/phanducminh/Doc/SE374
-
-# 2. Run automated Swarm network (1 Tracker + 3 Hospital Nodes)
-./run_swarm.sh
+docker compose up --build
 ```
-
-### Monitor Network Logs in Real-Time:
-```bash
-# Monitor Tracker
-tail -f logs/tracker.log
-
-# Monitor all 3 hospital nodes simultaneously
-tail -f logs/node_brats2020.log logs/node_brats2021.log logs/node_brats2022.log
-```
-
-### Stop Swarm Network:
-```bash
-./run_swarm.sh stop
-# Or press Ctrl-C in the terminal running run_swarm.sh
-```
+- Web UI: **http://localhost:3000**
+- FastAPI Swagger Docs: **http://localhost:8000/docs**
+- AI Inference Service Health: **http://localhost:8001/health**
 
 ---
 
-## 5. Running Verification & Unit Tests
+## 2. Core Use Cases
 
-The test suite covers OPCM tensor projection math, percentile deadline pacing, autonomous state consensus, and cold-start barrier state transitions:
+### Use Case 1: Global Model Inference (Missing-Modality 1–4 NIfTI)
+1. Navigate to **Global Inference** -> click **New Inference Case**.
+2. Select any committed **Global Model Round** (Round `0` pretrained `stage2_ft_best.pt` or any newly committed Swarm round `R1..RN`).
+3. Upload **1 to 4 NIfTI files** (`FLAIR`, `T1`, `T1ce`, `T2`); missing sequences are automatically masked to `0`.
+4. The dedicated **AI Inference Service** (`:8001`) verifies the checkpoint's deterministic `SHA-256` hash against the committed ledger, executes slice-by-slice 8-channel `DenseUNet2D` inference with live SSE progress, applies 3D LCC postprocessing, and renders the result in the **NiiVue 2D MPR / 3D Viewer** alongside physical `WT / TC / ET` volumes ($\text{cm}^3$).
+5. Clinicians can optionally upload a ground-truth `.nii.gz` mask (or paint directly in NiiVue) to add a preprocessed `.npz` sample into their hospital node's local training pool (raw scans never leave the hospital).
 
-```bash
-PYTHONPATH="ai-module/.venv/lib/python3.12/site-packages:ai-module:ai-module/network/protos:ai-module/network/discovery_server:ai-module/network/p2p_node" \
-python3 -m unittest ai-module/tests/test_dl_core.py ai-module/tests/test_swarm_network.py -v
-```
-*(Expected: `Ran 11 tests — OK`)*
+### Use Case 2: Dynamic New Hospital Onboarding & Swarm Training
+1. Register a `HOSPITAL_ADMIN` account and submit a **New Hospital Node** onboarding request under **Hospital Nodes** (specify hospital code, name, available MRI modalities, and `LOCAL_MANAGED` or `EXTERNAL` mode).
+2. Sign in as `NETWORK_ADMIN`, click **Approve** (generates an Ed25519 keypair and broadcasts `RegisterPeer` across active Swarm peers), then either:
+   - Click **Spawn Local Node** for 1-click local onboarding demo (new node automatically fetches peer registry, syncs committed ledger blocks & downloads the latest SHA-256 verified Global Model), OR
+   - Click **Config** to download the Ed25519 key, CLI command, and Docker Compose snippet for running the hospital node on an external server.
+3. Go to **Swarm Monitor**, select aggregation algorithm (`Fed-TIES`, `Fed-MSCR`, `Fed-OPCM`, `FedAvg`, or `FedProx`), ZKP backend (`fast` or `ezkl`), and data mode (`simulate` or `deploy`), and click **Start Round**. Watch the live HotStuff phase stepper commit the new block and update the **Blockchain Ledger** & **Global Inference** model dropdown.
 
 ---
 
-## 6. Repository Layout
+## 3. Verification & Automated Tests
 
-```text
-.
-├── README.md                             # High-level system architecture & benchmarks
-├── run_swarm.sh                          # Automated terminal runner for P2P swarm
-├── docs/
-│   └── changelog/
-│       └── CHANGELOG.md                  # Comprehensive R&D timeline & experiment logs
-│
-├── ai-module/                            # Deep Learning & P2P Swarm Engine
-│   ├── dl_core/                          # PyTorch/MONAI models, OPCM aggregator, loss functions
-│   ├── network/                          # Pure gRPC P2P Network
-│   │   ├── discovery_server/             # Tracker with cold-start barrier & heartbeat
-│   │   ├── p2p_node/                     # Peer node with dynamic pacing & chunk streaming
-│   │   └── protos/                       # swarm_v2.proto & generated gRPC stubs
-│   ├── notebooks/                        # Research & development Jupyter notebooks
-│   │   ├── 09_30 - 10_07/                # 2D/3D U-Net baselines & 2D Dense-UNet adaptation
-│   │   ├── 10_18/                        # 3D Patch U-Net baseline
-│   │   ├── 10_22 - 10_23/                # Continual OPCM (BrainFM & SwinUNETR)
-│   │   ├── 10_26/                        # Multi-dataset FedAvg 2D Dense-UNet
-│   │   ├── 11_01/                        # Federated-OPCM (BrainFM & SwinUNETR)
-│   │   └── Report.ipynb                  # Centralized benchmark analysis & charts
-│   ├── pretrained_models/                # Model checkpoints and benchmark summaries
-│   └── tests/                            # Unit tests for dl_core and swarm network
-│
-├── backend/                              # FastAPI Control Plane (WIP)
-└── frontend/                             # ReactJS Clinical UI (WIP)
+### AI Module Unit & Inference Tests
+```bash
+HOME=/tmp EZKL_REPO_PATH=/tmp/.ezkl_swarm \
+PYTHONPATH="ai-module/.venv/lib/python3.12/site-packages:ai-module:ai-module/network:ai-module/network/protos" \
+/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -m unittest \
+  ai-module/tests/test_dl_core.py \
+  ai-module/tests/test_swarm_network.py \
+  ai-module/tests/test_inference.py -v
 ```
 
-For the complete chronological development history and individual notebook findings, refer to the [Changelog](./docs/changelog/CHANGELOG.md).
+### AI Module E2E Pure-P2P Swarm + Dynamic 5th Hospital Join Tests
+```bash
+HOME=/tmp EZKL_REPO_PATH=/tmp/.ezkl_swarm \
+PYTHONPATH="ai-module/.venv/lib/python3.12/site-packages:ai-module:ai-module/tests:ai-module/network:ai-module/network/protos" \
+/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -m unittest \
+  ai-module/tests/test_e2e_swarm_round.py -v
+```
+
+### Backend FastAPI RBAC & Onboarding Integration Tests
+```bash
+PYTHONPATH="backend/.venv/lib/python3.12/site-packages:backend:ai-module/network/protos" \
+/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12 -m unittest \
+  backend/tests/test_api.py -v
+```
+
+### Frontend Typecheck & Production Build
+```bash
+npm --prefix frontend run build
+```

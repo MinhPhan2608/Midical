@@ -79,6 +79,7 @@ class Block:
     timestamp: float = field(default_factory=time.time)
     proposer_sig_hex: str = ""
     new_peers: list[dict[str, Any]] = field(default_factory=list)
+    round_metrics: dict[str, Any] = field(default_factory=dict)
 
     def header_dict_unsigned(self) -> dict[str, Any]:
         d = asdict(self)
@@ -99,6 +100,13 @@ class Block:
                 ],
                 key=lambda item: item["hospital_id"],
             )
+        if not self.round_metrics:
+            d.pop("round_metrics", None)
+        else:
+            d["round_metrics"] = {
+                str(k): (round(float(v), 6) if isinstance(v, (int, float)) else v)
+                for k, v in sorted(self.round_metrics.items())
+            }
         # Round floats deterministically for canonical hashing
         d["credit_scores"] = {k: round(float(v), 4) for k, v in sorted(self.credit_scores.items())}
         d["w_prev_proj"] = [round(float(x), 6) for x in self.w_prev_proj]
@@ -135,6 +143,7 @@ class Block:
             timestamp=float(data.get("timestamp", 0.0)),
             proposer_sig_hex=str(data.get("proposer_sig_hex", "")),
             new_peers=list(data.get("new_peers", [])),
+            round_metrics=dict(data.get("round_metrics", {})),
         )
 
 
@@ -380,10 +389,14 @@ class LedgerStorage:
                 pubkeys = dict(self.genesis.pubkeys_map)
                 for p in blk.new_peers:
                     pubkeys[str(p["hospital_id"])] = str(p["pubkey_hex"])
-                n_eff = len(pubkeys)
-                f_eff = (n_eff - 1) // 3
-                q_eff = 2 * f_eff + 1 if f_eff > 0 else max(1, (n_eff * 2 + 2) // 3)
-                req_quorum = min(quorum_size, q_eff) if blk.new_peers else q_eff
+                # Determine active membership size at the committed round (so a newly onboarded
+                # 5th node syncing historical Round 1 validates R1 against n=4 -> Q=3, while R2
+                # with 5 members validates against n=5 -> Q=4).
+                active_members = [k for k in (blk.credit_scores or {}) if k in pubkeys]
+                min_floor = min(4, len(pubkeys))
+                n_eff = len(active_members) if len(active_members) >= min_floor else len(pubkeys)
+                f_eff = (n_eff - 1) // 3 if n_eff > 0 else 0
+                req_quorum = max(1, n_eff - f_eff)
                 if not qc.is_valid(req_quorum, pubkeys):
                     continue
                 if blk.round_id == self._blocks[-1].round_id + 1 and blk.prev_block_hash == self._blocks[-1].compute_hash():

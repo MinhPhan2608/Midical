@@ -1,0 +1,80 @@
+.wrapper {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  background: var(--ns-color-surface);
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  color: var(--ns-color-text);
+  font-size: var(--ns-font-size-xs);
+  text-align: start;
+}
+
+.thead {
+  border-block-end: 1px solid var(--ns-color-border);
+  background: var(--ns-color-surface-muted);
+}
+
+.tr {
+  border-block-end: 1px solid var(--ns-color-border-subtle);
+  transition: background-color var(--ns-duration-fast) var(--ns-ease-standard);
+}
+
+.tbody .tr:hover .td {
+  background: var(--ns-color-bg);
+}
+
+.tbody .tr:last-child {
+  border-block-end: 0;
+}
+
+.th,
+.td {
+  padding-block: var(--ns-space-3);
+  padding-inline: var(--ns-space-4);
+  vertical-align: middle;
+}
+
+.compact .th,
+.compact .td {
+  padding-block: var(--ns-space-2);
+  padding-inline: 0.6rem;
+}
+
+.th {
+  color: var(--ns-color-text-muted);
+  font-weight: var(--ns-font-weight-semibold);
+  font-size: var(--ns-font-size-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.td {
+  background: var(--ns-color-surface);
+}
+
+.alignRight {
+  text-align: end;
+}
+
+.alignCenter {
+  text-align: center;
+}
+
+.mono {
+  font-family: var(--ns-font-family-mono);
+}
+
+.caption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  padding: 0;
+}

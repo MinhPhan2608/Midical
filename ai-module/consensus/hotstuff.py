@@ -33,7 +33,8 @@ logger = logging.getLogger("consensus.hotstuff")
 class BasicHotStuffStateMachine:
     """
     Byzantine Fault-Tolerant Basic 3-Phase HotStuff per Training Round R.
-    For `n` hospitals, tolerates `f = (n - 1) // 3` Byzantine faults (`quorum = 2*f + 1`).
+    For `n` hospitals, tolerates `f = (n - 1) // 3` Byzantine faults (`quorum = n - f`,
+    ensuring any two quorums intersect in at least `n - 2f >= f + 1` replicas).
     """
 
     def __init__(
@@ -81,8 +82,10 @@ class BasicHotStuffStateMachine:
 
     def _recompute_quorum(self) -> None:
         self.n = len(self.pubkeys_map)
-        self.f = (self.n - 1) // 3
-        self.quorum = 2 * self.f + 1 if self.f > 0 else max(1, (self.n * 2 + 2) // 3)
+        self.f = (self.n - 1) // 3 if self.n > 0 else 0
+        # General BFT quorum for arbitrary n >= 3f + 1 is Q = n - f
+        # (guarantees quorum intersection >= n - 2f >= f + 1, preventing forks when n = 5, 6, ...).
+        self.quorum = max(1, self.n - self.f)
 
     def add_peer(self, hospital_id: str, pubkey_hex: str) -> None:
         """Dynamically admits a newly approved hospital peer and recalculates BFT quorum."""
@@ -171,7 +174,7 @@ class BasicHotStuffStateMachine:
         voter_id: str,
         sig_hex: str,
     ) -> QuorumCertificate | None:
-        """Verifies an incoming HotStuff vote on the Leader and returns a QC once `2f+1` votes arrive."""
+        """Verifies an incoming HotStuff vote on the Leader and returns a QC once `n - f` votes arrive."""
         pub = self.pubkeys_map.get(voter_id)
         if not pub:
             return None
@@ -342,7 +345,7 @@ class BasicHotStuffStateMachine:
         return True, "OK"
 
     def record_new_view(self, round_id: int, target_view: int, sender_id: str, payload: dict[str, Any]) -> bool:
-        """Records a Pacemaker `NEW_VIEW` message; returns True once `2f+1` peers agree to enter `target_view`."""
+        """Records a Pacemaker `NEW_VIEW` message; returns True once `n - f` peers agree to enter `target_view`."""
         with self._lock:
             bucket = self.new_view_pool.setdefault((int(round_id), int(target_view)), {})
             bucket[sender_id] = payload

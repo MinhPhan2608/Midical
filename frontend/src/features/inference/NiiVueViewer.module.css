@@ -1,0 +1,197 @@
+.root {
+  border: 1px solid var(--ns-color-border);
+  border-radius: var(--ns-radius-lg);
+  background: var(--ns-color-surface);
+  overflow: hidden;
+}
+
+.toolbar {
+  padding-block: var(--ns-space-3);
+  padding-inline: var(--ns-space-4);
+  border-block-end: 1px solid var(--ns-color-border-subtle);
+  background: var(--ns-color-surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ns-space-3);
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-2);
+}
+
+.groupLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-1);
+  font-size: var(--ns-font-size-xs);
+  color: var(--ns-color-text-muted);
+  font-weight: var(--ns-font-weight-medium);
+}
+
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--ns-radius-md);
+  border: 1px solid var(--ns-color-border-subtle);
+  background: var(--ns-color-surface-muted);
+}
+
+.segBtn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ns-color-text-muted);
+  border-radius: calc(var(--ns-radius-md) - 2px);
+  padding-block: 0.25rem;
+  padding-inline: 0.6rem;
+  font-size: var(--ns-font-size-xs);
+  font-weight: var(--ns-font-weight-medium);
+}
+
+.segBtnMono {
+  font-family: var(--ns-font-family-mono);
+  text-transform: uppercase;
+}
+
+.segBtn:hover {
+  color: var(--ns-color-text);
+}
+
+.segBtnActive {
+  background: var(--ns-color-surface);
+  border-color: var(--ns-color-border-subtle);
+  color: var(--ns-color-text);
+  box-shadow: var(--ns-shadow-sm);
+}
+
+.opacityRange {
+  inline-size: 5rem;
+  accent-color: var(--ns-color-primary);
+}
+
+.drawBar {
+  padding-block: var(--ns-space-2);
+  padding-inline: var(--ns-space-4);
+  background: var(--ns-color-warning-soft);
+  border-block-end: 1px solid var(--ns-color-warning-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ns-space-2);
+  font-size: var(--ns-font-size-xs);
+}
+
+.drawTitle {
+  color: var(--ns-color-warning);
+  font-weight: var(--ns-font-weight-semibold);
+}
+
+.brushBtn {
+  padding-block: 0.2rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--ns-radius-sm);
+  border: 1px solid var(--ns-color-border);
+  background: var(--ns-color-surface);
+  color: var(--ns-color-text-secondary);
+  font-size: var(--ns-font-size-2xs);
+  font-weight: var(--ns-font-weight-medium);
+}
+
+.brushBtnActive {
+  border-color: var(--ns-color-primary);
+  background: var(--ns-color-primary);
+  color: var(--ns-color-on-primary);
+}
+
+.canvasStage {
+  position: relative;
+  block-size: 33rem;
+  inline-size: 100%;
+  background: var(--ns-viewer-bg);
+}
+
+.canvas {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+
+.loadingOverlay {
+  position: absolute;
+  inset: 0;
+  background: rgb(10 10 10 / 78%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ns-viewer-text);
+}
+
+.errorBanner {
+  position: absolute;
+  inset-block-end: var(--ns-space-3);
+  inset-inline: var(--ns-space-3);
+  padding-block: var(--ns-space-2);
+  padding-inline: var(--ns-space-3);
+  border-radius: var(--ns-radius-md);
+  background: var(--ns-color-danger-soft);
+  border: 1px solid var(--ns-color-danger-border);
+  color: var(--ns-color-danger);
+  font-size: var(--ns-font-size-xs);
+}
+
+.footer {
+  padding-block: var(--ns-space-2);
+  padding-inline: var(--ns-space-4);
+  border-block-start: 1px solid var(--ns-color-border-subtle);
+  background: var(--ns-color-surface-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ns-space-3);
+  font-size: var(--ns-font-size-2xs);
+  color: var(--ns-color-text-muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-4);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-1);
+}
+
+.swatch {
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.swatchEt {
+  background: #ffe600;
+  border: 1px solid #b45309;
+}
+
+.swatchNc {
+  background: #e53935;
+}
+
+.swatchEd {
+  background: #1e88e5;
+}
+
+.hint {
+  font-family: var(--ns-font-family-mono);
+}

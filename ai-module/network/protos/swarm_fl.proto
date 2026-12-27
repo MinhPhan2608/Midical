@@ -46,6 +46,7 @@ message ClientUpdateMeta {
   bytes client_signature = 8;      // Ed25519 signature over canonical metadata
   uint64 total_bytes = 9;
   double train_seconds = 10;       // Observed local training + proving duration
+  double train_loss = 11;          // Average local training loss for telemetry
 }
 
 message ClientUpdateChunk {
@@ -142,6 +143,11 @@ message NodeStatusResponse {
   string peers_json = 17;
   bool round_in_progress = 18;
   string last_error = 19;
+  uint64 bytes_sent = 20;
+  uint64 bytes_received = 21;
+  double last_train_loss = 22;
+  uint32 connected_peers = 23;
+  double uptime_seconds = 24;
 }
 
 message PeerRegistryRequest {

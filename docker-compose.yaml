@@ -1,0 +1,237 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: se374_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-se374_swarm}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - se374_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-se374_swarm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - swarm_bft_net
+
+  genesis_init:
+    build:
+      context: .
+      dockerfile: ai-module/Dockerfile
+    container_name: swarm_genesis_bootstrap
+    command: >
+      python3 -u /app/ai-module/consensus/genesis_init.py
+      --output-dir /app/ai-module/configs/swarm_genesis
+      --checkpoint /app/ai-module/stage2_ft_best.pt
+      --host-mode docker
+      --max-clients 12
+    volumes:
+      - ./ai-module/stage2_ft_best.pt:/app/ai-module/stage2_ft_best.pt:ro
+      - swarm_genesis_vol:/app/ai-module/configs/swarm_genesis
+    networks:
+      - swarm_bft_net
+
+  hospital_brats2020:
+    build:
+      context: .
+      dockerfile: ai-module/Dockerfile
+    container_name: node_hospital_brats2020
+    command: >
+      python3 -u /app/ai-module/network/p2p_node/hospital_swarm_node.py
+      --hospital-id hospital_brats2020
+      --genesis-dir /app/ai-module/configs/swarm_genesis
+      --checkpoint /app/ai-module/stage2_ft_best.pt
+      --output-dir /app/ai-module/checkpoints_out
+      --data-dir /app/storage/local_datasets/hospital_brats2020
+      --mode ${SWARM_MODE:-simulate}
+      --sim-sleep-seconds 1.0
+      --agg-method ${AGG_METHOD:-fed_ties}
+      --fedprox-mu ${FEDPROX_MU:-0.02}
+      --ties-top-k ${TIES_TOP_K:-0.25}
+      --zkp-backend ${ZKP_BACKEND:-fast}
+      --daemon
+    ports:
+      - "50051:50051"
+    depends_on:
+      genesis_init:
+        condition: service_completed_successfully
+    volumes:
+      - ./ai-module/stage2_ft_best.pt:/app/ai-module/stage2_ft_best.pt:ro
+      - swarm_genesis_vol:/app/ai-module/configs/swarm_genesis
+      - ./ai-module/checkpoints_out:/app/ai-module/checkpoints_out
+      - ./storage:/app/storage
+    networks:
+      - swarm_bft_net
+
+  hospital_brats2021:
+    build:
+      context: .
+      dockerfile: ai-module/Dockerfile
+    container_name: node_hospital_brats2021
+    command: >
+      python3 -u /app/ai-module/network/p2p_node/hospital_swarm_node.py
+      --hospital-id hospital_brats2021
+      --genesis-dir /app/ai-module/configs/swarm_genesis
+      --checkpoint /app/ai-module/stage2_ft_best.pt
+      --output-dir /app/ai-module/checkpoints_out
+      --data-dir /app/storage/local_datasets/hospital_brats2021
+      --mode ${SWARM_MODE:-simulate}
+      --sim-sleep-seconds 1.2
+      --agg-method ${AGG_METHOD:-fed_ties}
+      --fedprox-mu ${FEDPROX_MU:-0.02}
+      --ties-top-k ${TIES_TOP_K:-0.25}
+      --zkp-backend ${ZKP_BACKEND:-fast}
+      --daemon
+    ports:
+      - "50052:50052"
+    depends_on:
+      genesis_init:
+        condition: service_completed_successfully
+    volumes:
+      - ./ai-module/stage2_ft_best.pt:/app/ai-module/stage2_ft_best.pt:ro
+      - swarm_genesis_vol:/app/ai-module/configs/swarm_genesis
+      - ./ai-module/checkpoints_out:/app/ai-module/checkpoints_out
+      - ./storage:/app/storage
+    networks:
+      - swarm_bft_net
+
+  hospital_brats2022:
+    build:
+      context: .
+      dockerfile: ai-module/Dockerfile
+    container_name: node_hospital_brats2022
+    command: >
+      python3 -u /app/ai-module/network/p2p_node/hospital_swarm_node.py
+      --hospital-id hospital_brats2022
+      --genesis-dir /app/ai-module/configs/swarm_genesis
+      --checkpoint /app/ai-module/stage2_ft_best.pt
+      --output-dir /app/ai-module/checkpoints_out
+      --data-dir /app/storage/local_datasets/hospital_brats2022
+      --mode ${SWARM_MODE:-simulate}
+      --sim-sleep-seconds 0.8
+      --agg-method ${AGG_METHOD:-fed_ties}
+      --fedprox-mu ${FEDPROX_MU:-0.02}
+      --ties-top-k ${TIES_TOP_K:-0.25}
+      --zkp-backend ${ZKP_BACKEND:-fast}
+      --daemon
+    ports:
+      - "50053:50053"
+    depends_on:
+      genesis_init:
+        condition: service_completed_successfully
+    volumes:
+      - ./ai-module/stage2_ft_best.pt:/app/ai-module/stage2_ft_best.pt:ro
+      - swarm_genesis_vol:/app/ai-module/configs/swarm_genesis
+      - ./ai-module/checkpoints_out:/app/ai-module/checkpoints_out
+      - ./storage:/app/storage
+    networks:
+      - swarm_bft_net
+
+  hospital_peds_ssa:
+    build:
+      context: .
+      dockerfile: ai-module/Dockerfile
+    container_name: node_hospital_peds_ssa
+    command: >
+      python3 -u /app/ai-module/network/p2p_node/hospital_swarm_node.py
+      --hospital-id hospital_peds_ssa
+      --genesis-dir /app/ai-module/configs/swarm_genesis
+      --checkpoint /app/ai-module/stage2_ft_best.pt
+      --output-dir /app/ai-module/checkpoints_out
+      --data-dir /app/storage/local_datasets/hospital_peds_ssa
+      --mode ${SWARM_MODE:-simulate}
+      --sim-sleep-seconds 1.5
+      --agg-method ${AGG_METHOD:-fed_ties}
+      --fedprox-mu ${FEDPROX_MU:-0.02}
+      --ties-top-k ${TIES_TOP_K:-0.25}
+      --zkp-backend ${ZKP_BACKEND:-fast}
+      --daemon
+    ports:
+      - "50054:50054"
+    depends_on:
+      genesis_init:
+        condition: service_completed_successfully
+    volumes:
+      - ./ai-module/stage2_ft_best.pt:/app/ai-module/stage2_ft_best.pt:ro
+      - swarm_genesis_vol:/app/ai-module/configs/swarm_genesis
+      - ./ai-module/checkpoints_out:/app/ai-module/checkpoints_out
+      - ./storage:/app/storage
+    networks:
+      - swarm_bft_net
+
+  inference_service:
+    build:
+      context: .
+      dockerfile: ai-module/Dockerfile
+    container_name: se374_inference_service
+    command: >
+      python3 -u /app/ai-module/inference_service/app.py
+      --host 0.0.0.0
+      --port 8001
+      --foundation-ckpt /app/ai-module/stage2_ft_best.pt
+      --checkpoints-root /app/ai-module/checkpoints_out
+      --swarm-endpoints hospital_brats2020:50051,hospital_brats2021:50052,hospital_brats2022:50053,hospital_peds_ssa:50054
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./ai-module/stage2_ft_best.pt:/app/ai-module/stage2_ft_best.pt:ro
+      - ./ai-module/checkpoints_out:/app/ai-module/checkpoints_out
+      - ./storage:/app/storage
+    networks:
+      - swarm_bft_net
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: se374_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-se374_swarm}
+      JWT_SECRET: ${JWT_SECRET:-se374-dev-super-secret-change-in-production-2026}
+      STORAGE_ROOT: /app/storage
+      GENESIS_DIR: /app/ai-module/configs/swarm_genesis
+      CHECKPOINT_PATH: /app/ai-module/stage2_ft_best.pt
+      CHECKPOINTS_OUT_DIR: /app/ai-module/checkpoints_out
+      INFERENCE_SERVICE_URL: http://inference_service:8001
+      SWARM_HOST_MODE: docker
+      CORS_ORIGINS: http://localhost:5173,http://localhost:3000,http://localhost
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      genesis_init:
+        condition: service_completed_successfully
+    volumes:
+      - swarm_genesis_vol:/app/ai-module/configs/swarm_genesis
+      - ./ai-module/checkpoints_out:/app/ai-module/checkpoints_out
+      - ./storage:/app/storage
+    networks:
+      - swarm_bft_net
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: se374_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - swarm_bft_net
+
+volumes:
+  se374_postgres_data:
+  swarm_genesis_vol:
+
+networks:
+  swarm_bft_net:
+    driver: bridge

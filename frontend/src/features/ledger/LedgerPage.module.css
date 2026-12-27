@@ -1,0 +1,131 @@
+.subtitle {
+  margin-block-start: var(--ns-space-1);
+  font-size: var(--ns-font-size-sm);
+  color: var(--ns-color-text-muted);
+}
+
+.sourceTag {
+  font-family: var(--ns-font-family-mono);
+  font-size: var(--ns-font-size-2xs);
+  color: var(--ns-color-text-muted);
+}
+
+.creditVal {
+  font-family: var(--ns-font-family-mono);
+  color: var(--ns-color-success);
+  font-weight: var(--ns-font-weight-semibold);
+}
+
+.blocksSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ns-space-3);
+}
+
+.blocksHeading {
+  display: flex;
+  align-items: center;
+  gap: var(--ns-space-2);
+}
+
+.blockCard {
+  border: 1px solid var(--ns-color-border);
+  border-radius: var(--ns-radius-lg);
+  background: var(--ns-color-surface);
+  overflow: hidden;
+}
+
+.blockToggle {
+  inline-size: 100%;
+  border: 0;
+  background: var(--ns-color-surface);
+  padding-block: var(--ns-space-3);
+  padding-inline: var(--ns-space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ns-space-3);
+  text-align: start;
+  transition: background-color var(--ns-duration-fast) var(--ns-ease-standard);
+}
+
+.blockToggle:hover {
+  background: var(--ns-color-bg);
+}
+
+.blockLeft,
+.blockRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-2);
+}
+
+.blockRight {
+  font-family: var(--ns-font-family-mono);
+  font-size: var(--ns-font-size-xs);
+  color: var(--ns-color-text-muted);
+}
+
+.leaderText {
+  font-size: var(--ns-font-size-xs);
+  color: var(--ns-color-text-muted);
+}
+
+.leaderCode {
+  font-family: var(--ns-font-family-mono);
+  color: var(--ns-color-text);
+  font-weight: var(--ns-font-weight-semibold);
+}
+
+.blockDetails {
+  padding: var(--ns-space-4);
+  border-block-start: 1px solid var(--ns-color-border-subtle);
+  background: var(--ns-color-bg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ns-space-4);
+  font-size: var(--ns-font-size-xs);
+}
+
+.hashGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ns-space-4);
+}
+
+.fieldLabel {
+  font-size: var(--ns-font-size-2xs);
+  font-weight: var(--ns-font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ns-color-text-muted);
+  margin-block-end: var(--ns-space-1);
+}
+
+.hashValue {
+  font-family: var(--ns-font-family-mono);
+  font-size: var(--ns-font-size-2xs);
+  color: var(--ns-color-text);
+  word-break: break-all;
+}
+
+.pillWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ns-space-2);
+}
+
+.emptyPad {
+  padding: var(--ns-space-8);
+  text-align: center;
+  font-size: var(--ns-font-size-xs);
+  color: var(--ns-color-text-muted);
+}
+
+@media (max-width: 48rem) {
+  .hashGrid {
+    grid-template-columns: 1fr;
+  }
+}

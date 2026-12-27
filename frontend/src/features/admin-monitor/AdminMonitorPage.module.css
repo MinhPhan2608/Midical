@@ -1,0 +1,62 @@
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ns-space-4);
+}
+
+.subtitle {
+  margin-block-start: var(--ns-space-1);
+  font-size: var(--ns-font-size-sm);
+  color: var(--ns-color-text-muted);
+}
+
+.nodePrimary {
+  font-family: var(--ns-font-family-mono);
+  font-weight: var(--ns-font-weight-semibold);
+  color: var(--ns-color-text);
+}
+
+.nodeSecondary {
+  font-size: var(--ns-font-size-2xs);
+  color: var(--ns-color-text-muted);
+  max-inline-size: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.syncCell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-2);
+}
+
+.hashText {
+  font-family: var(--ns-font-family-mono);
+  color: var(--ns-color-text-muted);
+}
+
+.creditValue {
+  font-family: var(--ns-font-family-mono);
+  font-weight: var(--ns-font-weight-semibold);
+  color: var(--ns-color-success);
+}
+
+.lossValue {
+  font-family: var(--ns-font-family-mono);
+  font-weight: var(--ns-font-weight-semibold);
+  color: var(--ns-color-text);
+}
+
+.slashedPositive {
+  color: var(--ns-color-danger);
+  font-weight: var(--ns-font-weight-semibold);
+}
+
+.emptyRow {
+  text-align: center;
+  color: var(--ns-color-text-muted);
+  padding-block: var(--ns-space-8);
+}

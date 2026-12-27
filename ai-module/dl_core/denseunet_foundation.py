@@ -373,6 +373,7 @@ def train_hospital_local_step(
     data_dir: str | Path | None = None,
     model_builder=None,
     spatial_hw: tuple[int, int] = (64, 64),
+    metrics_out: dict[str, Any] | None = None,
 ) -> tuple[dict[str, torch.Tensor], dict[str, torch.Tensor], float]:
     """
     Executes hospital local training starting from `global_sd` with frozen BatchNorm stats & frozen `ssl_head`.
@@ -477,6 +478,7 @@ def train_hospital_local_step(
                         y = F.interpolate(y.unsqueeze(1).float(), size=(H, W), mode="nearest").squeeze(1).long()
                     real_slices.append((x4, y))
 
+    step_losses: list[float] = []
     for step in range(max(1, local_steps)):
         if real_slices:
             x_mri, target = real_slices[step % len(real_slices)]
@@ -500,9 +502,17 @@ def train_hospital_local_step(
                 if p.requires_grad and n in global_anchor:
                     prox_reg = prox_reg + torch.sum((p - global_anchor[n]) ** 2)
             loss = loss + 0.5 * float(fedprox_mu) * prox_reg
+        step_losses.append(float(loss.detach().cpu().item()))
         loss.backward()
         torch.nn.utils.clip_grad_norm_(trainable_params, max_norm=1.0)
         optimizer.step()
+
+    if metrics_out is not None:
+        avg_loss = sum(step_losses) / max(1, len(step_losses))
+        metrics_out["avg_train_loss"] = round(avg_loss, 6)
+        metrics_out["final_train_loss"] = round(step_losses[-1], 6) if step_losses else 0.0
+        metrics_out["steps"] = len(step_losses)
+        metrics_out["used_real_data"] = bool(real_slices)
 
     local_sd = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
     delta_sd = compute_trainable_delta(local_sd, global_sd)

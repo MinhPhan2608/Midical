@@ -1,0 +1,194 @@
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ns-space-4);
+}
+
+.subtitle {
+  margin-block-start: var(--ns-space-1);
+  font-size: var(--ns-font-size-sm);
+  color: var(--ns-color-text-muted);
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ns-space-4);
+}
+
+.triggerForm {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--ns-space-3);
+  align-items: end;
+}
+
+.pipelineSection {
+  margin-block-start: var(--ns-space-5);
+  padding-block-start: var(--ns-space-4);
+  border-block-start: 1px solid var(--ns-color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ns-space-3);
+}
+
+.pipelineLabel {
+  font-size: var(--ns-font-size-2xs);
+  font-weight: var(--ns-font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ns-color-text-muted);
+}
+
+.pipelineSteps {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--ns-space-2);
+}
+
+.stepItem {
+  padding-block: var(--ns-space-2);
+  padding-inline: var(--ns-space-2);
+  border-radius: var(--ns-radius-md);
+  border: 1px solid var(--ns-color-border-subtle);
+  background: var(--ns-color-bg);
+  color: var(--ns-color-text-subtle);
+  font-family: var(--ns-font-family-mono);
+  font-size: var(--ns-font-size-2xs);
+  text-align: center;
+}
+
+.stepReached {
+  background: var(--ns-color-success-soft);
+  border-color: var(--ns-color-success-border);
+  color: var(--ns-color-success);
+  font-weight: var(--ns-font-weight-semibold);
+}
+
+.stepCurrent {
+  background: var(--ns-color-info-soft);
+  border-color: var(--ns-color-info-border);
+  color: var(--ns-color-info);
+  font-weight: var(--ns-font-weight-semibold);
+}
+
+.nodesSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ns-space-3);
+}
+
+.nodesGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ns-space-4);
+}
+
+.nodeCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ns-space-3);
+  padding: var(--ns-space-4);
+  border: 1px solid var(--ns-color-border);
+  border-radius: var(--ns-radius-lg);
+  background: var(--ns-color-surface);
+}
+
+.nodeTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ns-space-2);
+}
+
+.nodeTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ns-space-2);
+  flex-wrap: wrap;
+}
+
+.nodeCode {
+  font-family: var(--ns-font-family-mono);
+  font-size: var(--ns-font-size-sm);
+  font-weight: var(--ns-font-weight-semibold);
+  color: var(--ns-color-text);
+}
+
+.nodeName {
+  margin-block-start: 0.15rem;
+  font-size: var(--ns-font-size-xs);
+  color: var(--ns-color-text-muted);
+}
+
+.modalityRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ns-space-1);
+}
+
+.nodeStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ns-space-2);
+  padding-block-start: var(--ns-space-3);
+  border-block-start: 1px solid var(--ns-color-border-subtle);
+}
+
+.statLabel {
+  font-size: var(--ns-font-size-2xs);
+  color: var(--ns-color-text-muted);
+}
+
+.statValue {
+  margin-block-start: 0.125rem;
+  font-family: var(--ns-font-family-mono);
+  font-size: var(--ns-font-size-xs);
+  font-weight: var(--ns-font-weight-semibold);
+  color: var(--ns-color-text);
+}
+
+.statPositive {
+  color: var(--ns-color-success);
+}
+
+.nodeEndpoint {
+  font-family: var(--ns-font-family-mono);
+  font-size: var(--ns-font-size-2xs);
+  color: var(--ns-color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feedbackWrap {
+  margin-block-start: var(--ns-space-3);
+}
+
+@media (max-width: 68rem) {
+  .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .triggerForm {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nodesGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pipelineSteps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 42rem) {
+  .kpiGrid,
+  .triggerForm,
+  .nodesGrid {
+    grid-template-columns: 1fr;
+  }
+}
