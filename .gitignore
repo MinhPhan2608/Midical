@@ -12,3 +12,4 @@ split/
 *.sh
 *.docx
 *.pdf
+*.keras
